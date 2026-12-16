@@ -47,12 +47,15 @@ export const result = {
   taxIncluded: '세금 포함',
   /** 안내문 정리 영역 */
   tabSummary: '요약',
+  /** 안내판이 아닌 사진(교재·문서·풍경 등)의 첫 탭 */
+  tabExplain: '해설',
   tabTranslation: '번역문',
   tabOriginal: '원문',
   noticeSectionAria: '안내문 정리',
   noticeTabsLabel: '정리 보기',
   tipsHeading: '참고 · 사진에 없는 일반 정보',
   writingSummary: '요약 쓰는 중',
+  writingExplain: '해설 쓰는 중',
   copyOriginal: '원문 복사',
   /** 상세 시트 */
   addToOrder: '주문서에 담기',

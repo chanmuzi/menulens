@@ -112,7 +112,8 @@ export const ResultScreen = ({ scan, batch, view, onView, showMarks, onShowMarks
             {detailing && <span>{isMenu ? ` · ${t.result.writingDesc}` : t.result.writingNotice}<span className="blink">▌</span></span>}
           </div>}
         </div>
-        {overlayShown && (
+        {/* 글이 하나도 없는 사진(해설만)은 끌 표시가 없다 */}
+        {overlayShown && (scan.items.length > 0 || scan.notes.length > 0) && (
           <div className="seg" style={{ flexShrink: 0 }}>
             <button type="button" className="seg__btn seg__btn--small" aria-pressed={showMarks} onClick={() => onShowMarks(!showMarks)}>{showMarks ? t.result.marksOff : t.result.marksOn}</button>
           </div>
