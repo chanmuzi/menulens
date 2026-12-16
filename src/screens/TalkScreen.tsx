@@ -10,7 +10,7 @@ import type { HelperMsg, Talk, TalkPair, TalkTurn } from '../types';
 import { applyFields, bubbleView, contextTurns, needsTitle, newTurn, talkTitle, withTranslation } from '../lib/talk';
 import { fetchTitle, SttUnavailableError, transcribe, translate } from '../lib/talkApi';
 import { isAccessCodeError } from '../lib/apiError';
-import { canRecord, startRecording, type RecorderHandle } from '../lib/recorder';
+import { canRecord, END_MS_OPTIONS, startRecording, type RecorderHandle } from '../lib/recorder';
 import { loadTalkPrefs, saveTalkPrefs, type TalkPrefs } from '../lib/storage';
 import { TalkBubble } from '../components/TalkBubble';
 import { ShowBig } from '../components/ShowBig';
@@ -44,6 +44,8 @@ const ROLE_COLOR: Readonly<Record<'me' | 'them', string>> = { me: 'var(--vermili
 type TalkDict = Dict['talk'];
 /** 다시 될 때까지 남은 시간 → 「40초 」「12분 」「2시간 」 */
 const waitLabel = (t: TalkDict, s: number): string => (s < 60 ? t.wait.seconds(s) : s < 3600 ? t.wait.minutes(Math.ceil(s / 60)) : t.wait.hours(Math.ceil(s / 3600)));
+/** 자동 완료 시간 → 「1.3초」. 0(직접)이면 「직접」 */
+const endLabel = (t: TalkDict, ms: number): string => (ms === 0 ? t.endManual : t.wait.seconds(ms / 1000));
 const sttNotice = (t: TalkDict, retryAfter: number | null): string =>
   retryAfter !== null ? t.sttLimited(waitLabel(t, retryAfter)) : t.sttUnavailable;
 
@@ -59,8 +61,8 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
   const [prefs, setPrefs] = useState<TalkPrefs>(loadTalkPrefs);
   const [mode, setMode] = useState<'voice' | 'text'>('voice');
   const [draft, setDraft] = useState('');
-  /** 녹음 중인 언어와 소리 크기(0~1, 5단계로 반올림해 다시 그리기를 줄인다) */
-  const [rec, setRec] = useState<{ readonly lang: Lang; readonly level: number } | null>(null);
+  /** 녹음 중인 언어와 소리 크기(0~1, 5단계로 반올림해 다시 그리기를 줄인다), 시작할 때의 자동 완료 시간(녹음 중에 설정을 바꿔도 이 녹음은 이 값으로 끝난다) */
+  const [rec, setRec] = useState<{ readonly lang: Lang; readonly level: number; readonly endMs: number } | null>(null);
   /** 녹음을 보내 글자로 받아 적는 중인 쪽 */
   const [hearing, setHearing] = useState<Lang | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -145,13 +147,14 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
     setPicker(false);
     if (!canRecord()) { setNotice(t.talk.noRecorder); setMode('text'); return; }
     let started: Awaited<ReturnType<typeof startRecording>>;
+    const endMs = prefs.endMs;
     starting.current = true;
     setOpening(true);
     try {
       started = await startRecording((level) => {
         const step = Math.round(level * 5) / 5;
         setRec((r) => (r && r.level !== step ? { ...r, level: step } : r));
-      });
+      }, endMs);
     } catch {
       setNotice(t.talk.micDenied);
       return;
@@ -161,7 +164,7 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
     }
     if (!alive.current) { started.handle.cancel(); return; }
     recRef.current = started.handle;
-    setRec({ lang: voice, level: 0 });
+    setRec({ lang: voice, level: 0, endMs });
     const r = await started.done;
     recRef.current = null;
     if (!r || !alive.current) return;
@@ -219,7 +222,7 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
           background: on ? 'var(--paper-2)' : v.color, color: on ? v.color : 'var(--paper-2)', border: on ? `3px solid ${v.color}` : '2px solid var(--ink)',
           boxShadow: on ? 'none' : '3px 3px 0 var(--ink)', transform: on ? 'translate(2px, 2px)' : undefined }}>
         {on ? <span className="blink" aria-hidden="true">●</span> : <DotGlyph name="mic" size={18} />}
-        <span style={{ whiteSpace: 'nowrap' }}>{on ? v.live : v.label}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{on ? (rec!.endMs === 0 ? v.send : v.live) : v.label}</span>
         {on && <span aria-hidden="true" style={{ position: 'absolute', left: 0, bottom: 0, height: 5, width: `${Math.max(8, rec!.level * 100)}%`, background: v.color }} />}
       </button>
     );
@@ -242,7 +245,7 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
           {picker && (
             <>
               <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => setPicker(false)} style={{ position: 'fixed', inset: 0, zIndex: 4, background: 'transparent', border: 0, cursor: 'default' }} />
-              <div role="menu" className="frame" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 5, width: 220, boxShadow: '4px 4px 0 var(--ink)', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div role="menu" className="frame" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 5, width: 244, boxShadow: '4px 4px 0 var(--ink)', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <span className="muted small" style={{ padding: '2px 6px' }}>{t.talk.pairMenuTitle}</span>
                 {PAIRS.map((p) => (
                   <button key={p} type="button" role="menuitemradio" aria-checked={p === prefs.pair} onClick={() => { changePrefs({ ...prefs, pair: p }); setPicker(false); }}
@@ -255,6 +258,18 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
                   style={{ minHeight: 40, padding: '0 8px', border: 0, background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', font: 'inherit', fontSize: 14, color: 'var(--ink)' }}>
                   <span>{t.talk.pronToggle[lang.them]}</span><span className="dot" style={{ fontSize: 13, color: prefs.pron ? 'var(--vermilion)' : 'var(--muted)' }}>{prefs.pron ? t.talk.on : t.talk.off}</span>
                 </button>
+                {/* 음성 인식 자동 완료 시간(기기 전역): 말이 멈추고 기다릴 시간, 직접이면 다시 눌러야 보낸다 */}
+                <div style={{ height: 2, background: 'var(--paper-dark)', margin: '2px 0' }} />
+                <span className="muted small" style={{ padding: '2px 6px' }}>{t.talk.endTitle}</span>
+                <div role="radiogroup" aria-label={t.talk.endTitle} style={{ display: 'grid', gridTemplateColumns: `repeat(${END_MS_OPTIONS.length}, minmax(0, 1fr))`, border: '2px solid var(--ink)' }}>
+                  {END_MS_OPTIONS.map((ms) => (
+                    <button key={ms} type="button" role="radio" aria-checked={ms === prefs.endMs} onClick={() => changePrefs({ ...prefs, endMs: ms })}
+                      style={{ minHeight: 40, padding: 0, border: 0, cursor: 'pointer', font: 'inherit', fontSize: 13, whiteSpace: 'nowrap', background: ms === prefs.endMs ? 'var(--vermilion)' : 'var(--paper-2)', color: ms === prefs.endMs ? 'var(--paper-2)' : 'var(--ink)' }}>
+                      {endLabel(t.talk, ms)}
+                    </button>
+                  ))}
+                </div>
+                <span className="muted small" style={{ padding: '2px 6px 4px', lineHeight: 1.5 }}>{prefs.endMs === 0 ? t.talk.endHelp.manual : t.talk.endHelp.auto(endLabel(t.talk, prefs.endMs))}</span>
               </div>
             </>
           )}
@@ -287,7 +302,7 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
       <div style={{ flexShrink: 0, borderTop: '2px solid var(--ink)', padding: '8px 14px calc(14px + var(--safe-bottom))', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {/* 녹음 중이면 그 언어 색으로 상태 한 줄, 아니면 안내(오류 등) */}
         <div role="status" style={{ fontSize: 12, lineHeight: 1.5, fontWeight: rec ? 600 : 400, color: rec ? colorOf(rec.lang) : 'var(--vermilion-dark)', display: rec || notice ? 'block' : 'none' }}>
-          {rec ? <><span className="blink" aria-hidden="true">● </span>{t.talk.mic[rec.lang].status}</> : notice}
+          {rec ? <><span className="blink" aria-hidden="true">● </span>{t.talk.mic[rec.lang].status} · {rec.endMs === 0 ? t.talk.endTail.manual : t.talk.endTail.auto(endLabel(t.talk, rec.endMs))}</> : notice}
         </div>
         {mode === 'voice' ? (
           <div style={{ display: 'flex', gap: 8 }}>
