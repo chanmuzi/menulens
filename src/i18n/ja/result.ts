@@ -15,6 +15,11 @@ export const result: typeof Ko = {
   itemCount: (n) => `${n}品`,
   writingDesc: '説明を作成中',
   writingNotice: '翻訳・要約を作成中',
+  readVia: {
+    image_ocr_error: '文字読み取り(OCR)に問題があったため、モデルが写真を直接見て読みました。読み漏れがあるかもしれません',
+    image_no_ocr: '文字読み取り(OCR)が使えないため、モデルが写真を直接見て読みました。読み漏れがあるかもしれません',
+    image_few_words: '文字がほとんどないため、モデルが写真を直接見て読みました',
+  },
   marksOff: '表示を消す',
   marksOn: '表示を出す',
   badgeAria: (n, name, price) => `${n}番 ${name} ${price}`,

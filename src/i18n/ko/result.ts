@@ -18,6 +18,12 @@ export const result = {
   itemCount: (n: number) => `${n}개`,
   writingDesc: '설명 쓰는 중',
   writingNotice: '번역·요약 쓰는 중',
+  /** 사진을 어떻게 읽었는지(폴백일 때만 보인다) */
+  readVia: {
+    image_ocr_error: '글자 읽기(OCR)에 문제가 있어 모델이 사진을 직접 보고 읽었어요. 빠진 글이 있을 수 있어요',
+    image_no_ocr: '글자 읽기(OCR)를 쓸 수 없어 모델이 사진을 직접 보고 읽었어요. 빠진 글이 있을 수 있어요',
+    image_few_words: '글자가 거의 없어 모델이 사진을 직접 보고 읽었어요',
+  },
   marksOff: '표시 끄기',
   marksOn: '표시 켜기',
   /** 오버레이 번호 배지(메뉴판) */

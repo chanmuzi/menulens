@@ -119,6 +119,10 @@ export const ResultScreen = ({ scan, batch, view, onView, showMarks, onShowMarks
         )}
       </div>
 
+      {/* 폴백으로 읽었으면 그 사실을 알린다(결과가 빈약한 이유를 사용자가 알 수 있게, 2026-12-16 OCR 키 무효 사례) */}
+      {scan.readVia && scan.readVia !== 'ocr' && (
+        <p role="status" className="small" style={{ margin: 0, padding: '6px 10px', border: '2px dashed var(--muted)', color: 'var(--muted)', lineHeight: 1.5 }}>{t.result.readVia[scan.readVia]}</p>
+      )}
       {overlayShown
         ? <OverlayView key={scan.id} scan={scan} selectedId={selectedItem?.id ?? null} onSelect={select} selectedNote={selectedNote} onNote={toggleNote} rate={rate} showMarks={showMarks} />
         : <CardsView key={scan.id} scan={scan} rate={rate} mode={mode} onMode={onMode} onSelect={select} order={currentOrder} onQty={canOrder ? setQty : undefined} />}

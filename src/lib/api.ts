@@ -28,7 +28,8 @@ export type AnalyzeHandlers = {
   readonly onOcr: (r: OcrEvent) => void;
   /** 원문 언어(OCR 문자 체계로 서버가 판정)와 앱 언어, 통화. mode 보다 먼저 온다 */
   readonly onLang: (lang: ScanLang, currency: Currency) => void;
-  readonly onMode: (mode: 'ocr' | 'image') => void;
+  /** reason: image 폴백의 이유(ocr_error·few_words·no_ocr). 옛 서버는 없음 */
+  readonly onMode: (mode: 'ocr' | 'image', reason?: string) => void;
   /** 1단계 출력에서 종류(menu/sign/other)가 보이는 즉시. 항목보다 먼저 온다 */
   readonly onKind: (kind: string) => void;
   readonly onItem: (key: string, raw: unknown) => void;
@@ -46,7 +47,7 @@ export type AnalyzeHandlers = {
 type Event =
   | ({ t: 'ocr' } & OcrEvent)
   | { t: 'lang'; src: 'ja' | 'ko'; dst: 'ja' | 'ko'; currency: Currency }
-  | { t: 'mode'; mode: 'ocr' | 'image'; chunks?: number }
+  | { t: 'mode'; mode: 'ocr' | 'image'; chunks?: number; reason?: string }
   | { t: 'kind'; kind: string }
   | { t: 'item'; key: string; item: unknown }
   | { t: 'note'; key: string; note: unknown }
@@ -77,7 +78,7 @@ export const analyzeImage = async (base64: string, mediaType: string, h: Analyze
     switch (ev.t) {
       case 'ocr': h.onOcr({ words: ev.words, width: ev.width, height: ev.height, rotation: ev.rotation ?? 0, tilt: ev.tilt ?? 0, ms: ev.ms, used: ev.used }); break;
       case 'lang': h.onLang({ src: ev.src, dst: ev.dst }, ev.currency === 'KRW' ? 'KRW' : 'JPY'); break;
-      case 'mode': h.onMode(ev.mode); break;
+      case 'mode': h.onMode(ev.mode, ev.reason); break;
       case 'kind': h.onKind(ev.kind); break;
       case 'item': h.onItem(ev.key, ev.item); break;
       case 'note': h.onNote(ev.key, ev.note); break;
