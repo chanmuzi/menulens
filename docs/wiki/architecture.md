@@ -59,7 +59,7 @@ scripts/bench/  벤치·진단 스크립트(smoke.mjs 배포 스모크)        s
 - 브라우저 흐름: 세션 scratchpad 에 `playwright-core` 를 설치하고 `chromium.launch({ channel: 'chrome' })` 으로 390×844 화면을 돌린다.
   표준 흐름 = 코드 입력 → 앨범 input 에 테스트 이미지 → 결과 화면(`button[aria-label="홈으로"]`) 대기 → 카드/오버레이 캡처.
   테스트 이미지는 `scripts/bench/make_menu_*.py`(세로쓰기 短冊 8개, 기울어진 가로 14개)·`make_sign.py`(그라데이션 종이 위 안내 5줄) 로 생성.
-- 프로덕션 스모크: `node scripts/bench/smoke.mjs <주소>` 가 함수 8개(앱 셸·version·auth·rate·analyze·chat·talk·stt·icon)를 한 번에 친다. stt 는 macOS `say` 합성 음성(`talk_stt.mjs` 와 같은 방식), analyze 는 `make_menu_tilted.py` 합성 메뉴판. 표로 출력하고 실패가 있으면 종료 코드 1.
+- 프로덕션 스모크: `node scripts/bench/smoke.mjs <주소>` 가 함수 8개(앱 셸·version·auth·rate·analyze·chat·talk·stt·icon)를 한 번에 친다. stt 는 macOS `say` 합성 음성(`talk_stt.mjs` 와 같은 방식), analyze 는 `make_menu_tilted.py` 합성 메뉴판이고 **OCR 경로(`mode: ocr`)여야 통과**(이미지 폴백이면 Upstage 키·호출 문제라 실패, 2026-12-16). 표로 출력하고 실패가 있으면 종료 코드 1.
 - Safari 실기기 전용(공유 시트·핀치·카메라)은 재현 불가 → 사용자 확인 요청.
 
 ## 아이콘 생성 (2026-10-20)
