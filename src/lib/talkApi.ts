@@ -68,6 +68,18 @@ export const askHelper = async (question: string, turns: Ctx, history: ReadonlyA
   return final;
 };
 
+/** 도우미 「번역」 결과. to 가 상대 언어면 kana(일본어일 때)·pron 이 붙는다 */
+export type SayResult = { readonly to: 'ko' | 'ja'; readonly text: string; readonly kana: string; readonly pron: string };
+
+/** 도우미 「번역」: 묻는 말을 설명 없이 옮긴다(내 언어 → 상대 언어, 상대 언어 → 내 언어). 짧은 JSON 이라 스트림 없이 */
+export const sayTranslate = async (text: string, turns: Ctx, lang: TalkLang, signal?: AbortSignal): Promise<SayResult> => {
+  const res = await post({ mode: 'say', text, turns: turns.slice(-8), lang }, signal);
+  if (!res.ok) throw failure(res.status);
+  const d = (await res.json()) as Partial<SayResult>;
+  if (!d.text) throw new Error(dict().talk.responseError);
+  return { to: d.to === 'ko' ? 'ko' : 'ja', text: d.text, kana: d.kana ?? '', pron: d.pron ?? '' };
+};
+
 export const fetchTitle = async (turns: Ctx, lang: TalkLang): Promise<string | null> => {
   const res = await post({ mode: 'title', turns: turns.slice(-12), lang });
   if (!res.ok) return null;

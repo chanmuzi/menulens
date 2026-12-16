@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanKana, pronOf, sayWithPron, stripSayPron } from '../../api/_lib/talkPron.ts';
+import { cleanKana, pronOf, sayNeedsKana, sayWithPron, stripSayPron } from '../../api/_lib/talkPron.ts';
 import { parseSay } from '../../api/_lib/sayLine.ts';
 import { kanaToHangul } from '../../api/_lib/kanaToHangul.ts';
 import { hangulToKana } from '../../api/_lib/hangulToKana.ts';
@@ -42,5 +42,11 @@ test('말해 볼 문장: 파싱·발음 붙이기·이력 정리', () => {
   assert.equal(sayWithPron('答え。\n말해 볼 문장: 이거 (하나) 주세요', JA_KO), '答え。\n말해 볼 문장: 이거 (하나) 주세요 (イゴ ハナ チュセヨ)');
   assert.equal(sayWithPron('答え。\n말해 볼 문장: 카드 돼요? (신용카드)', JA_KO), '答え。\n말해 볼 문장: 카드 돼요? (신용카드) (カドゥ テヨ? シニョンカドゥ)');
   assert.equal(sayWithPron('줄 없는 답', KO_JA), '줄 없는 답');
+  // 따로 받은 읽기(모델이 괄호에 한글 발음을 쓴 경우)
+  assert.equal(sayWithPron('답.\n말해 볼 문장: お会計はカードでお願いします (오카이케이와)', KO_JA, 'おかいけいは かーどで おねがいします'), '답.\n말해 볼 문장: お会計はカードでお願いします (오카이케이와 카-도데 오네가이시마스)');
+  assert.equal(sayNeedsKana('답.\n말해 볼 문장: お会計はカードでお願いします (오카이케이와)', KO_JA), 'お会計はカードでお願いします');
+  assert.equal(sayNeedsKana('답.\n말해 볼 문장: お水ください', KO_JA), 'お水ください', '읽기가 없으면');
+  assert.equal(sayNeedsKana('답.\n말해 볼 문장: すみません (すみません)', KO_JA), null, '히라가나 읽기가 있으면');
+  assert.equal(sayNeedsKana('答え。\n말해 볼 문장: 이거 주세요', JA_KO), null, '상대가 한국어면 문장으로 만든다');
   assert.equal(stripSayPron('답.\n말해 볼 문장: すみません (스미마센)'), '답.\n말해 볼 문장: すみません');
 });
