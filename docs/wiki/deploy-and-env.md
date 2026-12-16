@@ -7,6 +7,7 @@
 > **11-04 재개(PR #81)**: 사용자 요청으로 `npx vercel git connect --yes` 로 저장소를 다시 연결하고(프로젝트·환경변수 8개·도메인 2개는 그대로였음) 이 문서 PR 을 main 에 merge 해 첫 배포를 일으켰다. `deploy --prod` 는 쓰지 않았다. 확인은 merge 커밋 기준 READY + `smoke.mjs`.
 > **11-05 다시 내림(PR #82)**: 사용자 요청으로 `vercel git disconnect` 먼저(문서 PR merge 가 배포를 일으키지 않게) → 문서 PR merge → 배포본 2건(merge 커밋·브랜치 커밋)을 URL 로 삭제. 프로젝트·환경변수 8개·도메인 2개·Redis 유지. 되살리기는 위와 같다.
 > **11-09 재개(PR #83 에서 문서 반영)**: 사용자 요청으로 `npx vercel git connect --yes` 후, merge 할 커밋이 없어 Vercel API `POST /v13/deployments`(`gitSource`: GitHub `main` HEAD `84c7b2e`, `target: production`)로 Git 기반 배포를 한 번 만들었다. 로컬 파일 업로드가 아니라 main push 자동 배포와 같은 소스다. READY + `smoke.mjs` 통과. 이후 반영은 다시 merge 로만.
+> **12-16 키 교체 후 재배포(PR #87 에서 문서 반영)**: 사용자가 Anthropic 키를 교체하면서, 환경변수만 바꾸고 배포를 새로 하지 않으면 반영되지 않아 사용자 허락을 받고 `npx vercel redeploy <현재 프로덕션 배포 URL> --environment production` 으로 같은 커밋(`dd5a6db`)을 다시 배포했다. 코드 변경은 없다. 그 스모크에서 Timely 키가 무효(401)로 드러나 키를 새로 받아 한 번 더 재배포했고 `smoke.mjs` 모두 통과. 절차는 아래 §API 키 교체.
 
 - 프로젝트 `menulens`(Hobby). GitHub `chanmuzi/menulens` 연동 → **main push = 프로덕션 배포**. `npx vercel` 직접 배포(프리뷰·`--prod`)는 쓰지 않는다. 프로덕션은 merge 로만(CLAUDE.md). 배포 상태는 `npx vercel api "/v6/deployments?projectId=menulens&target=production&limit=3"` 로 커밋별 READY 를 확인한다.
 - **프리뷰 배포는 쓰지 않는다**(2026-10-21 결정). 브랜치 푸시마다 Vercel 이 프리뷰를 만들지만 ① Preview 환경에 `ACCESS_CODES`·`UPSTAGE_API_KEY`·`TIMELY_API_KEY` 가 없고(Production 전용)
@@ -25,7 +26,7 @@
 
 | 이름 | 용도 | 비고 |
 |---|---|---|
-| `LLM_PROVIDER` | LLM 제공자 `timely`·`anthropic`·`openai`·`upstage`·`openrouter`. 비우면 키가 있는 순서(timely → anthropic → openai → upstage) | 아래 §LLM 제공자. 프로덕션은 비워 둠(= Timely) |
+| `LLM_PROVIDER` | LLM 제공자 `timely`·`anthropic`·`openai`·`upstage`·`openrouter`. 비우면 키가 있는 순서(timely → anthropic → openai → upstage) | 아래 §LLM 제공자. 프로덕션에 변수는 등록돼 있고(Secret 이라 값은 안 보임) 동작은 Timely(함수 로그 `[llm] timely …`, 2026-12-16 확인) |
 | `TIMELY_API_KEY` | LLM(Timely Router, Anthropic 호환) | 서버 전용 |
 | `ANTHROPIC_API_KEY` | LLM(Anthropic 직접). 제공자가 Timely 일 때는 대화 통역의 **예비** 경로(402·429·한도 문구로 거절할 때만) | 서버 전용. auto-reload 끔(소진 시 호출만 멈춤) |
 | `OPENAI_API_KEY` · `OPENROUTER_API_KEY` | 다른 LLM 제공자 키(쓸 때만) | 서버 전용 |
@@ -46,7 +47,7 @@
 
 | `LLM_PROVIDER` | 형식 | 기본 모델 | 아이콘 상위 모델 | 이미지 입력 | 비고 |
 |---|---|---|---|---|---|
-| `timely` | Anthropic Messages | `claude-sonnet-5-5` | `claude-opus-5-5` | ○ | 프로덕션 현재값(변수 비움 = 이 경로) |
+| `timely` | Anthropic Messages | `claude-sonnet-5-5` | `claude-opus-5-5` | ○ | 프로덕션 현재 경로 |
 | `anthropic` | Anthropic Messages | `claude-sonnet-5-5` | `claude-opus-5-5` | ○ | **README 권장**. 키 하나로 전 기능 |
 | `openai` | OpenAI Chat Completions | `gpt-5.4-mini` | (기본 모델) | ○ | `reasoning_effort: low` |
 | `upstage` | OpenAI Chat Completions | `solar-pro4` | (기본 모델) | ✕ | OCR 과 같은 키 하나로 OCR + LLM. 글자가 없는 사진은 분석 불가(`no_vision`), 챗은 사진 없이, 도트 아이콘 생성은 격자 형식을 잘 못 지켜 기본 아이콘으로 남는다 |
@@ -54,7 +55,18 @@
 
 - 사고는 `think`: 'low'(Anthropic adaptive + effort low / OpenAI reasoning_effort low / Solar 는 추론 끔) · 'off'(Anthropic between_tools, 번역·제목). 2026-11-01 합성 메뉴판 14항목 스모크: 네 제공자 모두 항목 14·설명 14·묶음 4~6, 목록 완성 6.4~11.5초([[benchmarks]]).
 - 예비 경로는 바뀌지 않았다: 기본이 `timely` 이고 `ANTHROPIC_API_KEY` 가 있으면 대화 통역(`/api/talk`)만 한도 응답에 Anthropic 직접으로 한 번 더. 다른 엔드포인트에 붙이는 건 비용 결정 사항(절대 규칙 3).
+- 예비 경로는 **한도 응답(402·429·한도 문구)일 때만** 탄다. 키가 무효인 401 은 한도 문제가 아니라 예비로 넘어가지 않고 그대로 실패한다(2026-12-16 Timely 키 무효로 분석·챗·통역·아이콘이 모두 401, 그때 Anthropic 키는 정상이었다).
 - 제공자가 하나도 없으면 분석·챗·아이콘·통역 API 가 500 과 설정 안내 문구를 돌려준다.
+
+## API 키 교체 (2026-12-16)
+
+키 값은 채팅에 받지 않는다. 사용자가 로컬 `.env` 를 고치고, Vercel 에는 사용자가 직접 `.env` 에서 읽어 넣는다(에이전트 셸에서는 `.env` 읽기가 deny 규칙으로 막혀 있다).
+
+1. 사용자가 `.env` 의 해당 줄(`ANTHROPIC_API_KEY`·`TIMELY_API_KEY` 등)을 고친다.
+2. 사용자가 프롬프트에서 `! grep '^<이름>=' .env | cut -d= -f2- | tr -d '\n"' | npx vercel env add <이름> production --force` 를 실행한다(값이 화면·로그에 안 남음). Secret 으로 저장돼 대시보드·`env pull` 로 다시 읽을 수 없고, `vercel env ls` 의 「N d ago」는 덮어써도 바뀌지 않아 교체 여부의 근거가 안 된다. 근거는 CLI 의 `✓ Overrode` 와 재배포 뒤 스모크다.
+3. **환경변수는 새 배포부터 반영된다.** 다음 merge 를 기다리거나, 사용자가 허락하면 같은 커밋 재배포(`npx vercel redeploy <현재 프로덕션 배포 URL> --environment production`). 재배포 뒤 두 도메인이 새 배포를 가리키는지 `vercel alias ls` 로 본다.
+4. `node scripts/bench/smoke.mjs <주소>`. 실패하면 함수 로그(`npx vercel logs <배포 URL>`, Hobby 는 최근 것만 보관)에서 `[llm] <제공자> <상태>` 를 보고, 같은 실패가 로컬 `pnpm dev` + `smoke.mjs http://localhost:5173` 에서도 나면 키 자체 문제다.
+5. Anthropic 예비 키는 스모크가 지나가지 않는다(Timely 가 한도로 거절할 때만 쓰임). 키 자체는 무료 조회 `GET /v1/models` 가 200 인지로 확인한다.
 
 ## Redis 연결 경위 (2026-10-20)
 
