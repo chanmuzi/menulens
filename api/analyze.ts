@@ -18,7 +18,7 @@
  *   {"t":"meta","kind","shop_name","title","notes":[...]}    1단계 모든 묶음 완료 후 (title: 「이모지 제목」, 기록 목록용)
  *   {"t":"details","items":[{key,kana?,pron,desc,tags,photo_query}],"cached"?}  캐시 적중분 먼저, 이후 2단계 묶음마다. pron 은 서버 규칙(가나→한글, 한글→가타카나)
  *   {"t":"groups","groups":[{name,keys:[key,...]}]}           메뉴판 묶음 정리(2단계와 병렬, 메뉴판일 때만)
- *   {"t":"summary","summary","tips":[...]}              안내문·기타 요약(meta 뒤 한 번, 문단이 있을 때만)
+ *   {"t":"summary","summary","tips":[...]}              안내문 요약·기타 해설(meta 뒤 한 번. 문단이 없어도 사진을 볼 수 있으면 보낸다)
  *   {"t":"error","m":"...","code"?:"no_vision"|"ocr_failed"}  code 가 있으면 클라이언트가 그 코드의 문구를 쓴다(no_vision: 글자를 못 찾았는데 모델이 사진을 못 읽음, ocr_failed: OCR 호출 실패인데 모델이 사진을 못 읽음)
  *   {"t":"done"}
  */
@@ -80,9 +80,9 @@ const groupsBody = (d: Direction, items: ReadonlyArray<{ i: number; name: string
   messages: [{ role: 'user', content: JSON.stringify(items) }],
 });
 
-const summaryBody = (d: Direction, notes: ReadonlyArray<{ text: string; tr: string }>): LlmRequest => ({
-  maxTokens: 1500, system: summarySystem(d),
-  messages: [{ role: 'user', content: JSON.stringify(notes) }],
+const summaryBody = (d: Direction, kind: 'sign' | 'other', notes: ReadonlyArray<{ text: string; tr: string }>, img: { data: string; mediaType: string } | null, knownSrc: boolean): LlmRequest => ({
+  maxTokens: 2000, system: summarySystem(d, kind, img !== null, knownSrc),
+  messages: [{ role: 'user', content: img ? [{ type: 'image', mediaType: img.mediaType, data: img.data }, { type: 'text', text: JSON.stringify(notes) }] : JSON.stringify(notes) }],
 });
 
 /** 1단계 한 묶음: 스트리밍하며 항목을 즉시 전송하고, 끝나면 메타와 항목 목록을 돌려준다 */
@@ -96,6 +96,7 @@ const runStage1Chunk = async (d: Direction, chunkIndex: number, words: readonly 
   const items: Keyed[] = [];
   const rawItems: RawItem[] = [];
   let kindSeen = false;
+  let seenKind: string | null = null;
   await llmStream(stage1Body(d, words, image, mediaType), (d) => {
     const found = parser.push(d);
     for (const note of noteParser.push(d)) {
@@ -106,7 +107,7 @@ const runStage1Chunk = async (d: Direction, chunkIndex: number, words: readonly 
     // kind 는 출력의 첫 키라 항목보다 먼저 온다. 보이는 즉시 알려 처리 중 화면이 종류에 맞는 문구를 쓰게 한다
     if (!kindSeen) {
       const m = KIND_RE.exec(parser.text());
-      if (m) { kindSeen = true; onKind(m[1]!); }
+      if (m) { kindSeen = true; seenKind = m[1]!; onKind(m[1]!); }
     }
     for (const raw of found) {
       if (typeof raw !== 'object' || raw === null) continue;
@@ -121,18 +122,26 @@ const runStage1Chunk = async (d: Direction, chunkIndex: number, words: readonly 
   try { meta = parseLoose(parser.text()) as Stage1; } catch { meta = null; }
   // 출력이 잘리거나 꼬리가 깨져 전체 파싱에 실패해도, 이미 보낸 문단은 meta 에 남겨 화면에서 사라지지 않게 한다
   if (streamedNotes.length > 0 && !(Array.isArray(meta?.notes) && meta.notes.length >= streamedNotes.length)) meta = { ...(meta ?? {}), notes: streamedNotes };
+  // 출력이 잘려 전체 파싱에 실패해도 첫 키로 본 kind 는 잇는다(안내판이 메뉴판·기타로 바뀌지 않게)
+  if (meta && !meta.kind && seenKind) meta = { ...meta, kind: seenKind };
   return { meta, items, raw: rawItems };
 };
 
-/** 안내문·기타 요약. 실패하면 요약 없이 끝난다(덮개·번역문은 이미 보냈다) */
-const runSummary = async (d: Direction, notes: readonly unknown[], send: (o: Line) => void, signal: AbortSignal): Promise<void> => {
+/** 문단이 이보다 적으면 해설에 사진도 함께 보낸다(글이 거의 없는 사진도 무엇인지 설명하게) */
+const FEW_NOTES = 3;
+
+/** 안내문 요약·기타 해설. 실패하면 요약 없이 끝난다(덮개·번역문은 이미 보냈다).
+ *  사진은 모델이 직접 읽은 폴백이거나 문단이 적을 때만 붙인다(OCR 문단이 충분하면 글만으로 해설하고 이미지 토큰을 아낀다) */
+const runSummary = async (d: Direction, kind: 'sign' | 'other', notes: readonly unknown[], img: { data: string; mediaType: string } | null, viaImage: boolean, send: (o: Line) => void, signal: AbortSignal): Promise<void> => {
   const payload = notes.flatMap((n) => {
     const r = (typeof n === 'object' && n !== null ? n : {}) as Record<string, unknown>;
     return typeof r.text === 'string' && r.text ? [{ text: r.text, tr: typeof r.tr === 'string' ? r.tr : '' }] : [];
   });
-  if (payload.length === 0) return;
+  const withImage = img !== null && llmVision() && (viaImage || payload.length < FEW_NOTES);
+  if (payload.length === 0 && !withImage) return;
   try {
-    const { text, truncated } = await llmText(summaryBody(d, payload), { signal });
+    // 이미지 폴백이면 원문 언어는 OCR 로 판정한 게 아니라 앱 언어의 반대로 둔 추정이다 → 나라를 단정하지 않게 알린다
+    const { text, truncated } = await llmText(summaryBody(d, kind, payload, withImage ? img : null, !viaImage), { signal });
     if (truncated) console.warn(`summary: 출력이 한도에서 잘림 (notes=${payload.length})`);
     const parsed = parseLoose(text) as { summary?: unknown; tips?: unknown };
     const summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : '';
@@ -266,11 +275,15 @@ const handler = async (req: Request): Promise<Response> => {
         const results = await Promise.all(chunks.map((c, i) => runStage1Chunk(dir, i, c, image, mediaType, send, i === 0 ? onKind : () => {}, signal)));
         const first = results.find((r) => r.meta)?.meta ?? null;
         const notes = results.flatMap((r) => (Array.isArray(r.meta?.notes) ? r.meta!.notes! : []));
-        send({ t: 'meta', kind: first?.kind ?? 'menu', shop_name: first?.shop_name ?? null, title: autoTitle(first), notes });
         const all = results.flatMap((r) => r.items);
+        // 메뉴판으로 판정했는데 항목이 하나도 없으면(음식 사진 등) 기타로 돌려 해설을 쓴다. 빈 카드 화면 대신 무엇인지 알려 준다.
+        // 1단계 출력 자체를 못 읽은 경우(first 없음)는 바꾸지 않는다(옛 동작대로 「글자를 못 찾음」, 헛된 해설 호출을 하지 않게)
+        const rawKind = first?.kind === 'sign' || first?.kind === 'other' ? first.kind : 'menu';
+        const kind = first && rawKind === 'menu' && all.length === 0 ? 'other' : rawKind;
+        send({ t: 'meta', kind, shop_name: first?.shop_name ?? null, title: autoTitle(first), notes });
         // 안내문·기타는 요리 설명(2단계)이 필요 없다. 생략하면 그만큼 빨리 끝난다
-        if (all.length > 0 && (first?.kind ?? 'menu') === 'menu') await Promise.all([runStage2(dir, all, send, signal), runGroups(dir, all, send, signal)]);
-        else if ((first?.kind ?? 'menu') !== 'menu') await runSummary(dir, notes, send, signal);
+        if (kind === 'menu') await Promise.all([runStage2(dir, all, send, signal), runGroups(dir, all, send, signal)]);
+        else await runSummary(dir, kind, notes, { data: image, mediaType }, !ocr, send, signal);
         // 2단계 도중 끊기면 묶음별 catch 가 삼켜 여기까지 오므로, 중단된 스캔은 진단 저장도 하지 않는다
         if (signal.aborted) return;
         send({ t: 'done' });

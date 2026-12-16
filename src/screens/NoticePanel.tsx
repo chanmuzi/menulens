@@ -66,7 +66,10 @@ export const NoticePanel = ({ scan, rate, selected, onSelect, badges }: Props) =
   const current: Tab = tab === 'sum' && !hasSummary ? 'ko' : tab;
   const allJa = scan.notes.map((n) => n.text).join('\n');
   const copy = async () => { try { await navigator.clipboard.writeText(allJa); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* 불가: 길게 눌러 선택 */ } };
-  const options = [...(hasSummary ? [{ value: 'sum' as const, label: t.result.tabSummary }] : []), { value: 'ko' as const, label: t.result.tabTranslation }, { value: 'ja' as const, label: t.result.tabOriginal }];
+  // 기타 사진은 요약이 아니라 해설. 글이 하나도 없으면(다 읽은 뒤) 번역문·원문 탭은 비어 있으니 숨긴다
+  const explain = scan.kind === 'other';
+  const hasText = scan.notes.length > 0 || pending;
+  const options = [...(hasSummary ? [{ value: 'sum' as const, label: explain ? t.result.tabExplain : t.result.tabSummary }] : []), ...(hasText ? [{ value: 'ko' as const, label: t.result.tabTranslation }, { value: 'ja' as const, label: t.result.tabOriginal }] : [])];
 
   return (
     <section aria-label={t.result.noticeSectionAria} className="frame frame--flat" style={{ display: 'flex', flexDirection: 'column' }}>
@@ -84,7 +87,7 @@ export const NoticePanel = ({ scan, rate, selected, onSelect, badges }: Props) =
                 </div>
               )}
             </>
-          : <p className="muted" style={{ margin: 0 }}>{t.result.writingSummary}<span className="blink">▌</span></p>)}
+          : <p className="muted" style={{ margin: 0 }}>{explain ? t.result.writingExplain : t.result.writingSummary}<span className="blink">▌</span></p>)}
         {current === 'ko' && scan.notes.map((n, i) => {
           const badge = badges.get(i);
           const on = selected === i;

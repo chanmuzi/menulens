@@ -170,7 +170,7 @@ export const App = () => {
           const notes = finalNotes.length >= streamed.length ? finalNotes : streamed.map(([, n]) => n);
           const listMs = Date.now() - t0;
           update((s) => {
-            const next: Scan = { ...s, kind: toKind(m.kind), kindKnown: true, shopName: m.shop_name, autoTitle: m.title, notes, status: s.items.length > 0 ? 'detailing' : s.status, timing: { ...s.timing, listMs } };
+            const next: Scan = { ...s, kind: toKind(m.kind), kindKnown: true, shopName: m.shop_name, autoTitle: m.title, notes, status: s.items.length > 0 || toKind(m.kind) !== 'menu' ? 'detailing' : s.status, timing: { ...s.timing, listMs } };
             // 목록이 완성되면 먼저 저장해 둔다(설명이 오기 전에 홈으로 가거나 다른 사진으로 넘어가도 기록에 남게). 끝나면 다시 덮어쓴다
             if ((next.items.length > 0 || next.notes.length > 0) && !draft.current.has(id)) void saveScan(next).then(setScans);
             return next;
@@ -182,7 +182,8 @@ export const App = () => {
       if (ac.signal.aborted) return;
       const totalMs = Date.now() - t0;
       update((s) => {
-        const ok = s.items.length > 0 || s.notes.length > 0;
+        // 글이 없는 사진도 해설(summary)이 오면 결과로 본다(2026-12-16, 어떤 사진이든 설명)
+        const ok = s.items.length > 0 || s.notes.length > 0 || s.summary !== null;
         // 오류 문구는 useCallback 안이라 호출 시점 사전(dict)으로 읽는다
         const done: Scan = { ...s, status: ok ? 'done' : 'error', error: ok ? null : dict().app.noTextFound, timing: { ...s.timing, totalMs } };
         if (ok && !draft.current.has(id)) void saveScan(done).then(setScans); // 사진 모드가 준비되면 여기서 prefetchPhotos(done.items) 를 호출
