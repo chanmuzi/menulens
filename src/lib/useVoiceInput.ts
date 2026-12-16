@@ -39,6 +39,8 @@ export const useVoiceInput = ({ lang, endMs, onText, onNotice }: Options) => {
   const ctrl = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const busy = useRef(false);
+  /** 마이크가 열리는 중에 cancel 되면 열린 뒤 바로 버린다 */
+  const dropped = useRef(false);
   const cb = useRef({ onText, onNotice });
   cb.current = { onText, onNotice };
 
@@ -55,13 +57,14 @@ export const useVoiceInput = ({ lang, endMs, onText, onNotice }: Options) => {
     cb.current.onNotice(null);
     if (!canRecord()) { cb.current.onNotice(t.noRecorder); return; }
     busy.current = true;
+    dropped.current = false;
     setState('opening');
     try {
       let started: Awaited<ReturnType<typeof startRecording>>;
       try {
         started = await startRecording((l) => setLevel(Math.round(l * 5) / 5), endMs);
       } catch { cb.current.onNotice(t.micDenied); return; }
-      if (!alive.current) { started.handle.cancel(); return; }
+      if (!alive.current || dropped.current) { started.handle.cancel(); return; }
       handle.current = started.handle;
       setRecEndMs(endMs);
       setState('rec');
@@ -87,5 +90,8 @@ export const useVoiceInput = ({ lang, endMs, onText, onNotice }: Options) => {
     }
   };
 
-  return { state, level, recEndMs, toggle };
+  /** 녹음·받아 적기를 버린다(시트를 숨길 때) */
+  const cancel = (): void => { dropped.current = true; handle.current?.cancel(); ctrl.current?.abort(); };
+
+  return { state, level, recEndMs, toggle, cancel };
 };

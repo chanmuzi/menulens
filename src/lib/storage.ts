@@ -12,6 +12,7 @@ const KEY = {
   mode: 'menulens.imageMode',
   homeTab: 'menulens.homeTab',
   talkPrefs: 'menulens.talkPrefs',
+  chatTr: 'menulens.chatTr',
 } as const;
 
 /** IndexedDB 를 못 쓰는 환경(옛 Safari 사생활 보호 모드 등)에서만 쓰는 localStorage 폴백의 보관 한도 */
@@ -161,3 +162,7 @@ export const loadTalkPrefs = (): TalkPrefs => {
   } catch { return { pair: 'ko-ja', pron: true, endMs: DEFAULT_END_MS, helperTr: false }; }
 };
 export const saveTalkPrefs = (prefs: TalkPrefs): void => { try { localStorage.setItem(KEY.talkPrefs, JSON.stringify(prefs)); } catch { /* 무시 */ } };
+
+// ── 메뉴판 챗 「번역」 켬(기기 전역, 기본 끔). AI 도우미의 것과 따로 기억한다 ──────────────────
+export const loadChatTr = (): boolean => read<boolean>(KEY.chatTr) === true;
+export const saveChatTr = (on: boolean): void => { write(KEY.chatTr, on); };

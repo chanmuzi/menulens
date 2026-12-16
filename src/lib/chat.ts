@@ -1,13 +1,14 @@
 /** 사진 챗: 서버에 보낼 맥락 만들기, NDJSON 답 스트림 읽기, 묶음별 대화 저장(localStorage). 제목은 kind.ts 의 chatTitle.
  *  여러 장 묶음이면 사진 전부의 항목·글줄을 한 맥락으로 보내고(항목 키 「사진번호-묶음:순번」), 사진은 모델이 번호로 지정한 한 장만 붙인다. */
-import type { MenuItem, Scan, ScanKind, ScanLang } from '../types';
+import type { HelperTr, MenuItem, Scan, ScanKind, ScanLang } from '../types';
 import { getAccessCode } from './storage';
 import { readNdjson } from './ndjson';
 import { dict } from '../i18n';
 import { ApiError, emptyResponseError } from './apiError';
 
 /** 대화 한 줄. refs 는 저장용 참조 「사진 id/항목 id」(불러올 때 옛 형식을 바꾼다). sawScan 은 어느 사진을 봤는지(묶음일 때 표시용, 옛 대화에는 없다) */
-export type ChatMsg = { readonly role: 'me' | 'bot'; readonly text: string; readonly refs: readonly string[]; readonly sawImage: boolean; readonly sawScan?: string | null; readonly at: number };
+/** 「번역」으로 주고받은 것: 질문은 trAsk, 결과(봇)는 tr. 메뉴판에 묻는 이력에서는 뺀다(번역 결과를 답으로 이어 가지 않게) */
+export type ChatMsg = { readonly role: 'me' | 'bot'; readonly text: string; readonly refs: readonly string[]; readonly sawImage: boolean; readonly sawScan?: string | null; readonly at: number; readonly tr?: HelperTr; readonly trAsk?: boolean };
 
 /** 질문 속 사진 번호(「2번 사진」「사진 2」「두 번째 사진/장」, 일본어 「2枚目(の写真)」「2番目」「写真2」「二枚目」). 없으면 null. 전각 숫자(일본어 IME)는 NFKC 로 반각으로 */
 const PHOTO_NO = /(\d+)\s*(?:번째?\s*(?:사진|장)|(?:枚目|番目|つ目)(?:\s*の\s*写真)?)|(?:사진|写真)\s*(\d+)|(첫|두|세|네|다섯|여섯)\s*번째\s*(?:사진|장)|(一|二|三|四|五|六)(?:枚目|番目|つ目)(?:\s*の\s*写真)?/;
@@ -90,7 +91,7 @@ export const askMenu = async (
   const res = await fetch('/api/chat', {
     method: 'POST', signal,
     headers: { 'content-type': 'application/json', 'x-access-code': getAccessCode() ?? '' },
-    body: JSON.stringify({ ...req.context, focus: req.focus, question: req.question, history: req.history.slice(-6).map((m) => ({ role: m.role, text: m.text })), image: req.image, imagePhoto: req.imagePhoto }),
+    body: JSON.stringify({ ...req.context, focus: req.focus, question: req.question, history: req.history.filter((m) => !m.tr && !m.trAsk).slice(-6).map((m) => ({ role: m.role, text: m.text })), image: req.image, imagePhoto: req.imagePhoto }),
   });
   if (!res.ok) throw new ApiError(res.status);
   if (!res.body) throw emptyResponseError();
