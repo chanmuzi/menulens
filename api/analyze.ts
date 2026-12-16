@@ -11,7 +11,7 @@
  * 응답은 줄 단위 JSON (NDJSON):
  *   {"t":"ocr","width","height","words":[{id,t,box}],"rotation","tilt","ms","used"}
  *   {"t":"lang","src":"ja"|"ko","dst":"ko"|"ja","currency":"JPY"|"KRW"}   원문 언어(OCR 문자 체계로 판정)와 앱 언어
- *   {"t":"mode","mode":"ocr"|"image","chunks":N}
+ *   {"t":"mode","mode":"ocr"|"image","chunks":N,"reason"?}  image 일 때 이유: ocr_error(OCR 호출 실패)·few_words(글자를 거의 못 찾음)·no_ocr(OCR 키 없음). 화면이 「어떻게 읽었는지」를 알린다
  *   {"t":"kind","kind":"menu"|"sign"|"other"}               1단계 출력의 첫 키(kind)가 보이는 즉시 (한 번만)
  *   {"t":"item","key":"<묶음>:<순번>","item":{...}}         1단계 항목 하나 완성마다
  *   {"t":"note","key":"<묶음>:<순번>","note":{...}}         1단계 문구(안내문은 문단) 하나 완성마다. meta.notes 가 최종본
@@ -258,7 +258,8 @@ const handler = async (req: Request): Promise<Response> => {
         const dir: Direction = { src, dst };
         send({ t: 'lang', src, dst, currency: currencyOf(src) });
         const chunks: Array<readonly OcrWord[] | null> = ocr ? chunkWords(ocr.words) : [null];
-        send({ t: 'mode', mode: ocr ? 'ocr' : 'image', chunks: chunks.length });
+        const reason = ocr ? undefined : !upstageKey ? 'no_ocr' : ocrFailed ? 'ocr_error' : 'few_words';
+        send({ t: 'mode', mode: ocr ? 'ocr' : 'image', chunks: chunks.length, ...(reason ? { reason } : {}) });
 
         // meta.kind 는 앞 묶음의 판정을 쓰므로 처리 중 kind 도 0번 묶음의 것만 보낸다 (묶음은 동시에 시작하니 늦어지지 않는다)
         const onKind = (k: string) => send({ t: 'kind', kind: k });

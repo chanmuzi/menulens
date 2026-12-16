@@ -11,7 +11,7 @@ export const DEFAULT_LANG: ScanLang = { src: 'ja', dst: 'ko' };
 export const emptyScan = (): Scan => ({
   id: newScanId(), batchId: null, createdAt: Date.now(), imageDataUrl: '', width: 4, height: 3, kind: 'menu', kindKnown: false, shopName: null, autoTitle: null, userTitle: null, thumb: null, sheetQuad: null,
   lang: DEFAULT_LANG, currency: 'JPY',
-  words: [], rotation: 0, tilt: 0, notes: [], summary: null, groups: null, items: [], status: 'preparing', error: null,
+  words: [], rotation: 0, tilt: 0, notes: [], summary: null, readVia: null, groups: null, items: [], status: 'preparing', error: null,
   timing: { ocrMs: null, firstItemMs: null, listMs: null, totalMs: null },
 });
 

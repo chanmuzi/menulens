@@ -12,6 +12,8 @@ export type Box = readonly [number, number, number, number];
 export type OcrWord = { readonly id: number; readonly t: string; readonly box: Box };
 
 export type ScanKind = 'menu' | 'sign' | 'other';
+/** 사진을 어떻게 읽었는지. ocr 이 정상이고, image_* 는 모델이 사진을 직접 본 폴백(이유별). 2026-12-16 이전 기록에는 없다 */
+export type ReadVia = 'ocr' | 'image_ocr_error' | 'image_few_words' | 'image_no_ocr';
 
 /** 사진 원문 언어(src)와 번역 대상 언어(dst). 2026-10-31 이전 기록에는 없고 일→한으로 본다 */
 export type ScanLang = { readonly src: 'ja' | 'ko'; readonly dst: 'ko' | 'ja' };
@@ -89,6 +91,8 @@ export type Scan = {
   readonly notes: readonly Note[];
   /** 안내문·기타의 요약. 메뉴판·요약 전·이전 기록이면 null */
   readonly summary: NoticeSummary | null;
+  /** 읽은 경로. 폴백이면 결과 화면에 한 줄로 알린다(없으면 알리지 않음) */
+  readonly readVia?: ReadVia | null;
   /** 정리된 묶음. 오기 전·실패·소수 항목이면 null → 항목의 group/category 로 묶는다 */
   readonly groups: readonly ScanGroup[] | null;
   readonly items: readonly MenuItem[];

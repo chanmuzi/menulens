@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScreenScroll, type ScreenKey } from './lib/useScreenScroll';
 import { useBackScreen } from './lib/backNav';
-import type { ImageMode, Note, OcrWord, PickSource, Rate, Scan, ScanKind, Talk } from './types';
+import type { ImageMode, Note, OcrWord, PickSource, Rate, ReadVia, Scan, ScanKind, Talk } from './types';
 import { hasFiles } from './lib/drop';
 import { analyzeImage, checkStoredCode, fetchRate } from './lib/api';
 import { isAccessCodeError } from './lib/apiError';
@@ -33,6 +33,9 @@ type Route = 'gate' | 'home' | 'history' | 'confirm' | 'processing' | 'result' |
 type Origin = 'home' | 'history';
 
 const toKind = (k: string): ScanKind => (k === 'sign' || k === 'other' ? k : 'menu');
+/** 서버 mode 이벤트 → 읽은 경로. 이유가 없거나 모르는 값이면 OCR 실패로 보지 않고 「글자가 적음」으로 둔다 */
+const toReadVia = (mode: 'ocr' | 'image', reason?: string): ReadVia =>
+  mode === 'ocr' ? 'ocr' : reason === 'ocr_error' ? 'image_ocr_error' : reason === 'no_ocr' ? 'image_no_ocr' : 'image_few_words';
 
 export const App = () => {
   const t = useT();
@@ -141,7 +144,7 @@ export const App = () => {
           update((s) => ({ ...s, words, rotation: r.used ? r.rotation : 0, tilt: r.used ? r.tilt : 0, timing: { ...s.timing, ocrMs: r.ms } }));
         },
         onLang: (lang, currency) => update((s) => ({ ...s, lang, currency })),
-        onMode: () => update((s) => ({ ...s, status: 'streaming' })),
+        onMode: (mode, reason) => update((s) => ({ ...s, status: 'streaming', readVia: toReadVia(mode, reason) })),
         onKind: (k) => update((s) => ({ ...s, kind: toKind(k), kindKnown: true })),
         onItem: (key, raw) => {
           const item = toMenuItem(raw, key, words);

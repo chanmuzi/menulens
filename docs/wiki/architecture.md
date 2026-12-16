@@ -8,7 +8,7 @@
 2. **`POST /api/analyze`** (`api/analyze.ts`, Node.js, 도쿄) — NDJSON 스트림으로 아래 이벤트를 순서대로 보낸다.
    - `ocr` — Upstage Document OCR(`model=ocr`) 결과: 단어 `{id,t,box}`(0~1000 정규화), `rotation`(90° 단위), `tilt`(도), `width`·`height`, `ms`, `used`(실패 시 `error`)
    - `lang` — 번역 방향 `{src, dst, currency}`. `dst` 는 클라이언트가 보낸 앱 언어(`lang` 본문 필드, 없으면 ko), `src` 는 OCR 단어의 문자 체계(한글 vs 가나·한자)로 판정(`api/_lib/direction.ts`), OCR 을 못 썼으면 앱 언어의 반대. 통화는 src 를 따른다(ko→KRW)
-   - `mode` — `ocr`(단어 ≥3) 또는 `image`(폴백: 이미지를 직접 보는 프롬프트), `chunks` 수
+   - `mode` — `ocr`(단어 ≥3) 또는 `image`(폴백: 이미지를 직접 보는 프롬프트), `chunks` 수. `image` 면 `reason`: `ocr_error`(OCR 호출 실패)·`few_words`(글자를 거의 못 찾음)·`no_ocr`(키 없음). 클라이언트는 `scan.readVia` 로 저장하고 결과 화면이 폴백 안내 한 줄을 띄운다(2026-12-16)
    - `kind` — 1단계 출력의 첫 키 `"kind"` 가 스트림에 보이는 즉시(항목보다 먼저, 한 번만). 처리 중 화면이 메뉴판/안내문에 맞는 문구로 바뀐다. 추가 호출 없음
    - `item` — 1단계 LLM 항목이 완성될 때마다 `{key:"묶음:순번", item}`. 단어 60개 초과면 읽기 순서로 최대 4묶음을 **병렬** 호출(`api/_lib/chunk.ts`), 파싱은 서버(`api/_lib/itemStream.ts`)
    - `note` — 1단계 문구(안내문은 문단 `{role, lines, text, tr}`)가 완성될 때마다. 안내문은 첫 문단에서 결과 화면을 열어 덮개가 차례로 뜬다(최종본은 `meta.notes`)
