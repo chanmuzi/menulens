@@ -2,7 +2,7 @@
  * POST /api/talk — 대화 통역의 글자 쪽(번역·도우미·제목). LLM 은 _lib/llm 의 제공자. 기본이 Timely 이고 한도 문제면 Anthropic 직접 키로 한 번 더(fallback).
  * - { mode:'translate', text, turns } → NDJSON { t:'field', k, v }(필드가 완성되는 대로) … { t:'done', result, via } | { t:'error', m }
  * - { mode:'ask', turns, history, question } → NDJSON { t:'delta', text } … { t:'done', text, via } | { t:'error', m }
- * - { mode:'say', text, turns } → { to, text, kana, pron, via } 도우미 「번역」: 묻는 말을 설명 없이 옮긴다(내 언어 → 상대 언어, 상대 언어 → 내 언어)
+ * - { mode:'say', text, turns, menu? } → { to, text, kana, pron, via } AI 도우미·메뉴판 챗 「번역」: 묻는 말을 설명 없이 옮긴다(내 언어 → 상대 언어, 상대 언어 → 내 언어). menu [{src,tr}] 는 메뉴판 챗의 항목
  * - { mode:'title', turns } → { title }
  * turns 는 앞선 대화 [{ who:'me'|'them', src, tr }] (최근 것만 잘라 보낸다). lang {me} 는 대화의 내 언어(앱 언어), 없으면 ko.
  * 발음(pron)은 모델이 아니라 규칙으로: 상대 언어가 일본어면 kana → 한글(kanaToHangul), 한국어면 번역문 → 가타카나(hangulToKana). 도우미의 「말해 볼 문장」 발음도 같다.
@@ -15,7 +15,15 @@ import { parseTalkDirection, type TalkDirection } from './_lib/direction.js';
 import { cleanKana, pronOf, sayNeedsKana, sayWithPron, stripSayPron } from './_lib/talkPron.js';
 
 type Turn = { who: 'me' | 'them'; src: string; tr: string };
-type Body = { mode?: string; text?: string; question?: string; turns?: unknown; history?: unknown; lang?: unknown };
+type Body = { mode?: string; text?: string; question?: string; turns?: unknown; history?: unknown; lang?: unknown; menu?: unknown };
+
+/** 메뉴판 챗 「번역」에 붙는 메뉴 항목(원문·번역). 이름을 메뉴판 표기대로 쓰게 한다. 80개, 각 60자까지 */
+const MAX_MENU = 80;
+const toMenu = (v: unknown): string => (Array.isArray(v) ? v : []).slice(0, MAX_MENU).flatMap((m) => {
+  const src = str((m as { src?: unknown })?.src, 60);
+  const tr = str((m as { tr?: unknown })?.tr, 60);
+  return src ? [`- ${src}${tr ? ` (${tr})` : ''}`] : [];
+}).join('\n');
 
 const MAX_TEXT = 500;
 const enc = new TextEncoder();
@@ -133,12 +141,13 @@ const say = async (b: Body, d: TalkDirection, signal: AbortSignal): Promise<Resp
   const text = str(b.text, MAX_TEXT);
   if (!text) return errorJson('text is required', 400);
   const turns = toTurns(b.turns, 8);
+  const menu = toMenu(b.menu);
   let parsed: Record<string, unknown>;
   let via: string;
   try {
     const r = await llmText({
       maxTokens: 400, think: 'off', system: sayTranslateSystem(d),
-      messages: [{ role: 'user', content: `대화 기록:\n${transcript(turns)}\n\n입력: ${text}` }],
+      messages: [{ role: 'user', content: `${menu ? `메뉴판 항목(원문 (번역)):\n${menu}\n\n` : ''}대화 기록:\n${transcript(turns)}\n\n입력: ${text}` }],
     }, { signal, fallback: true });
     parsed = lastJson(r.text);
     via = r.via;

@@ -1,9 +1,15 @@
 /** 화면 아래에 붙는 챗 시트. 자유 입력 + 지금 보는 항목이 있으면 맥락 칩. 닫기는 시트 우상단 ✕(말풍선 버튼은 열려 있는 동안 숨김). 추천 질문 칩은 자리만 차지해 뺐다(2026-10-22).
  *  글자(항목 JSON)로 먼저 묻고, 서버가 [사진 필요] 라고 하거나 질문에 「놓친·사진」류 말이 있으면 사진을 붙여 묻는다.
- *  여러 장 묶음이면 사진 전부의 항목이 맥락이고, 사진은 모델이 번호로 지정한 한 장만(질문당 최대 2장) 붙인다. 대화는 묶음에 하나. */
+ *  여러 장 묶음이면 사진 전부의 항목이 맥락이고, 사진은 모델이 번호로 지정한 한 장만(질문당 최대 2장) 붙인다. 대화는 묶음에 하나.
+ *  제목 줄 「번역」을 켜면 묻는 말을 설명 없이 옮긴다(AI 도우미와 같은 /api/talk say, 메뉴 이름은 메뉴판 표기대로). 상대 언어 결과는 [크게 보여주기]. 입력 줄은 마이크·글·전송(2026-12-16). */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { MenuItem, Scan } from '../types';
 import { PixelIcon } from '../components/PixelIcon';
+import { DotGlyph } from '../components/DotGlyph';
+import { ShowBig } from '../components/ShowBig';
+import { sayTranslate } from '../lib/talkApi';
+import { endLabel, useVoiceInput } from '../lib/useVoiceInput';
+import { loadChatTr, loadTalkPrefs, saveChatTr } from '../lib/storage';
 import { askMenu, chatContext, imagePart, itemKey, loadBatchChat, loadChat, photoInQuestion, refFromKey, resolveRef, saveChat, wantsImage, type ChatMsg } from '../lib/chat';
 import { chatTitle } from '../lib/kind';
 import { dict, useT } from '../i18n';
@@ -51,6 +57,13 @@ export const ChatPopup = ({ batch, scan, open, focus, onClearFocus, onOpenItem, 
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const ac = useRef<AbortController | null>(null);
+  /** 「번역」 켬(기기 전역). 상대 언어 = 사진의 원문 언어, 내 언어 = 번역 언어 */
+  const [tr, setTr] = useState(loadChatTr);
+  const lang = { me: scan.lang.dst, them: scan.lang.src } as const;
+  const canTr = lang.me !== lang.them;
+  const [show, setShow] = useState<{ text: string; kana: string; pron: string } | null>(null);
+  /** 음성 인식 자동 완료 시간은 대화 통역 설정을 따른다(열 때 읽음) */
+  const [endMs] = useState(() => loadTalkPrefs().endMs);
 
   useEffect(() => { saveChat(chatKey, msgs); }, [chatKey, msgs]);
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [msgs, live]);
@@ -64,12 +77,28 @@ export const ChatPopup = ({ batch, scan, open, focus, onClearFocus, onOpenItem, 
     if (!q || live) return;
     setError(null);
     setDraft('');
-    const mine: ChatMsg = { role: 'me', text: q, refs: [], sawImage: false, at: Date.now() };
+    const trOn = tr && canTr;
+    const mine: ChatMsg = { role: 'me', text: q, refs: [], sawImage: false, at: Date.now(), ...(trOn ? { trAsk: true } : {}) };
     const history = msgs;
     setMsgs((m) => [...m, mine]);
     ac.current?.abort();
     const ctrl = new AbortController();
     ac.current = ctrl;
+    if (trOn) {
+      setLive({ text: '', photo: null });
+      try {
+        // 지금 보는 사진의 항목을 앞에 둔다(80개 상한에서 잘리지 않게)
+        const menu = [scan, ...batch.filter((s) => s.id !== scan.id)].flatMap((s) => s.items.map((it) => ({ src: it.name, tr: it.tr })));
+        const r = await sayTranslate(q, [], lang, ctrl.signal, menu);
+        setMsgs((m) => [...m, { role: 'bot', text: r.text, refs: [], sawImage: false, at: Date.now(), tr: { to: r.to, kana: r.kana, pron: r.pron } }]);
+        onAnswered();
+      } catch (e) {
+        if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (ac.current === ctrl) setLive(null);
+      }
+      return;
+    }
     const context = chatContext(batch, scan.kind, (batch.find((s) => s.id === chatKey) ?? scan).lang);
     const focusKey = focus ? itemKey(currentPhoto, focus.id, photos) : null;
     const imageOf = (n: number) => imagePart(batch[n - 1]?.imageDataUrl ?? '');
@@ -104,6 +133,13 @@ export const ChatPopup = ({ batch, scan, open, focus, onClearFocus, onOpenItem, 
   };
   // 보내면 키보드를 내린다. 답이 오는 동안 키보드가 화면 절반을 가리고 있으면 답을 읽으려고 닫았다 다시 열어야 한다
   const submit = (e: FormEvent) => { e.preventDefault(); inputRef.current?.blur(); void ask(draft); };
+  const voice = useVoiceInput({ lang: lang.me, endMs, onText: (text) => void ask(text), onNotice: setError });
+  const listening = voice.state === 'rec';
+  useEffect(() => { if (voice.state === 'hearing') listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [voice.state]);
+  const busy = live !== null || voice.state === 'hearing';
+  // 닫으면(숨김) 녹음을 버리고 크게 보여주기도 닫는다. 숨긴 시트에서 녹음이 이어지거나 보이지 않는 덮개가 뒤로 가기를 먹지 않게
+  useEffect(() => { if (!open) { voice.cancel(); setShow(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleTr = () => { const on = !tr; setTr(on); saveChatTr(on); };
 
   /** 참조 키를 묶음 전체에서 찾는다(최대 4). 다른 사진의 항목이면 칩에 사진 번호를 붙인다 */
   const refChips = (refs: readonly string[]) => [...new Set(refs)].flatMap((ref) => { const r = resolveRef(batch, ref); return r ? [{ key: ref, ...r, photo: batch.findIndex((s) => s.id === r.scanId) + 1 }] : []; }).slice(0, 4);
@@ -115,8 +151,15 @@ export const ChatPopup = ({ batch, scan, open, focus, onClearFocus, onOpenItem, 
       <button type="button" tabIndex={-1} aria-hidden="true" onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(42,33,27,.35)', border: 0, cursor: 'pointer' }} />
       {/* 화면 바닥에 붙는 시트(주문서 바가 있어도 그 위에 덮는다 — 배경막이 바를 가리므로 띄울 이유가 없고, 입력칸이 키보드 바로 위에 와야 한다) */}
       <div ref={boxRef} tabIndex={-1} aria-busy={live !== null} style={{ position: 'relative', outline: 'none', width: '100%', maxWidth: 480, maxHeight: '72dvh', background: 'var(--paper-2)', borderTop: '3px solid var(--ink)', display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 14px calc(12px + var(--safe-bottom))' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span className="dot" style={{ fontSize: 14 }}>{chatTitle(scan.kind)}{photos > 1 && <span className="muted" style={{ fontSize: 11, marginLeft: 6 }}>{t.chat.photoCount(photos)}</span>}</span>
+          <span style={{ flex: 1 }} />
+          {canTr && (
+            <button type="button" onClick={toggleTr} aria-pressed={tr} aria-label={t.talk.trAria}
+              style={{ minHeight: 34, padding: '0 10px', border: '2px solid var(--ink)', cursor: 'pointer', font: 'inherit', fontSize: 13, fontWeight: 600, background: tr ? 'var(--ink)' : 'var(--paper-2)', color: tr ? 'var(--paper)' : 'var(--ink)' }}>
+              {tr ? `✓ ${t.talk.trToggle}` : t.talk.trToggle}
+            </button>
+          )}
           <button type="button" className="btn btn--quiet" onClick={onClose} aria-label={t.common.close} style={{ minHeight: 36, minWidth: 36, padding: '0 8px', fontSize: 16, color: 'var(--ink)' }}>✕</button>
         </div>
         {focus && (
@@ -130,7 +173,16 @@ export const ChatPopup = ({ batch, scan, open, focus, onClearFocus, onOpenItem, 
           {msgs.length === 0 && !live && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--muted)', fontSize: 13 }}><PixelIcon icon="bubble" size={2} />{t.chat.intro(photos)}</div>
           )}
-          {msgs.map((m, i) => (
+          {msgs.map((m, i) => m.tr ? (
+            // 번역 결과: 상대 언어면 크게 보여주기와 발음, 내 언어면 글만
+            <div key={`${m.at}-${i}`} lang={m.tr.to} style={{ alignSelf: 'flex-start', width: '92%', boxSizing: 'border-box', border: `2px solid ${m.tr.to === lang.them ? 'var(--vermilion)' : 'var(--ink)'}`, background: 'var(--paper-2)', padding: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className={m.tr.to === 'ja' ? 'jp' : undefined} style={{ fontSize: m.tr.to === lang.them ? 20 : 16, lineHeight: 1.45, fontWeight: m.tr.to === 'ja' ? undefined : 700, overflowWrap: 'anywhere' }}>{m.text}</span>
+              {m.tr.to === lang.them && m.tr.pron && <span lang={lang.me} style={{ fontSize: 14, fontWeight: 600, color: 'var(--vermilion-dark)' }}>{m.tr.pron}</span>}
+              {m.tr.to === lang.them && (
+                <button type="button" className="btn" onClick={() => setShow({ text: m.text, kana: m.tr!.kana, pron: m.tr!.pron })} style={{ alignSelf: 'flex-end', minHeight: 36, padding: '0 12px', fontSize: 13, marginTop: 4 }}>{t.talk.showBig}</button>
+              )}
+            </div>
+          ) : (
             <div key={`${m.at}-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: m.role === 'me' ? 'flex-end' : 'flex-start' }}>
               <div style={bubble(m.role === 'me')}>{m.text}</div>
               {m.role === 'bot' && (
@@ -145,17 +197,31 @@ export const ChatPopup = ({ batch, scan, open, focus, onClearFocus, onOpenItem, 
           ))}
           {live && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-              <div style={bubble(false)}>{live.text || <span style={{ opacity: .7 }}>{live.photo ? t.chat.rePhoto(photoNo(batch[live.photo - 1]?.id)) : t.chat.thinking}</span>}<span className="blink">▌</span></div>
+              <div style={bubble(false)}>{live.text || <span style={{ opacity: .7 }}>{live.photo ? t.chat.rePhoto(photoNo(batch[live.photo - 1]?.id)) : tr && canTr ? t.talk.translatingNow : t.chat.thinking}</span>}<span className="blink">▌</span></div>
             </div>
+          )}
+          {voice.state === 'hearing' && (
+            <div style={{ alignSelf: 'flex-end', padding: '8px 12px', border: '2px dashed var(--vermilion)', fontSize: 14, color: 'var(--body)' }}>{t.talk.mic[lang.me].hearing}<span className="blink">▌</span></div>
           )}
           {error && <div role="alert" style={{ fontSize: 12, color: 'var(--vermilion)' }}>{error}</div>}
         </div>
+        {listening && (
+          <div role="status" style={{ fontSize: 12, fontWeight: 600, color: 'var(--vermilion)' }}>
+            <span className="blink" aria-hidden="true">● </span>{t.talk.mic[lang.me].status} · {voice.recEndMs === 0 ? t.talk.endTail.manual : t.talk.endTail.auto(endLabel(t.talk, voice.recEndMs))}
+          </div>
+        )}
         <form onSubmit={submit} style={{ display: 'flex', gap: 6 }}>
-          <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={msgs.length ? t.chat.placeholderMore : t.chat.placeholderFirst} aria-label={t.chat.inputAria}
+          <button type="button" className="btn" onClick={() => void voice.toggle()} disabled={voice.state === 'opening' || (!listening && busy)} aria-pressed={listening} aria-label={listening ? t.talk.helperMicStop : t.talk.helperMic}
+            style={{ position: 'relative', overflow: 'hidden', width: 44, minHeight: 40, padding: 0, boxShadow: 'none', background: listening ? 'var(--paper-2)' : 'var(--vermilion)', color: listening ? 'var(--vermilion)' : 'var(--paper-2)', border: listening ? '3px solid var(--vermilion)' : '2px solid var(--ink)' }}>
+            {listening ? <span className="blink" aria-hidden="true">●</span> : <DotGlyph name="mic" size={18} />}
+            {listening && <span aria-hidden="true" style={{ position: 'absolute', left: 0, bottom: 0, height: 4, width: `${Math.max(10, voice.level * 100)}%`, background: 'var(--vermilion)' }} />}
+          </button>
+          <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={tr && canTr ? t.talk.trPlaceholder : msgs.length ? t.chat.placeholderMore : t.chat.placeholderFirst} aria-label={t.chat.inputAria}
             enterKeyHint="send" style={{ flex: 1, minWidth: 0, minHeight: 40, padding: '0 10px', border: '2px solid var(--ink)', background: 'var(--paper)', fontSize: 14, fontFamily: 'inherit' }} />
-          <button type="submit" className="btn btn--primary" disabled={!draft.trim() || live !== null} aria-label={t.chat.send} style={{ minHeight: 40, padding: '0 14px' }}>▶</button>
+          <button type="submit" className="btn btn--primary" disabled={!draft.trim() || busy || listening} aria-label={t.chat.send} style={{ minHeight: 40, padding: '0 14px' }}>▶</button>
         </form>
       </div>
+      {show && <ShowBig text={show.text} lang={lang.them} kana={lang.them === 'ja' ? show.kana : ''} pron={show.pron} pronLang={lang.me} onClose={() => setShow(null)} />}
     </div>
   );
 };
