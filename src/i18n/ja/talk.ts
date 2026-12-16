@@ -4,8 +4,12 @@ import type { talk as Ko } from '../ko/talk';
 export const talk: typeof Ko = {
   mic: {
     // 키는 실제 음성 인식 언어(ko 버튼 = 한국어 화자, ja 버튼 = 일본어 화자). 버튼 자리·색은 대화의 내 언어(talk.lang.me)가 정한다
-    ko: { label: '한국어', live: '듣는 중', status: '韓国語を聞いています · 話し終わると自動で止まります · 押すとすぐ終了', hearing: '韓国語を書き起こし中' },
-    ja: { label: '日本語', live: '聞いています', status: '日本語を聞いています · 話し終わると自動で止まります · 押すとすぐ終了', hearing: '日本語を書き起こし中' },
+    ko: { label: '한국어', live: '듣는 중', send: '눌러서 보내기', status: '韓国語を聞いています', hearing: '韓国語を書き起こし中' },
+    ja: { label: '日本語', live: '聞いています', send: '押して送信', status: '日本語を聞いています', hearing: '日本語を書き起こし中' },
+  },
+  endTail: {
+    auto: (wait: string) => `話が止まって${wait}で終了 · 押すとすぐ終了`,
+    manual: '話し終わったらもう一度押してください',
   },
   wait: {
     seconds: (n: number) => `${n}秒`,
@@ -26,6 +30,12 @@ export const talk: typeof Ko = {
   pairLabel: { 'ko-ja': '日·한', 'ko-en': '한·EN', 'ja-en': '日·EN' },
   pairName: { 'ko-ja': '日本語 · 한국어', 'ko-en': '한국어 · English', 'ja-en': '日本語 · English' },
   pronToggle: { ja: '日本語の発音を表示', ko: '韓国語の発音を表示' },
+  endTitle: '音声認識の自動完了時間',
+  endManual: '手動',
+  endHelp: {
+    auto: (wait: string) => `話が止まって${wait}たつと自動で送ります`,
+    manual: '話し終わったらマイクをもう一度押して送ります',
+  },
   on: 'オン',
   off: 'オフ',
   helperTitle: 'アシスタント',

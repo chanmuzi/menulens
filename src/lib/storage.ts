@@ -2,6 +2,7 @@
 import type { ImageMode, Photo, Rate, Scan, TalkPair } from '../types';
 import { dbClearScans, dbDeleteScan, dbLoadImage, dbLoadScans, dbPatchScan, dbPutScan } from './db';
 import { makeThumb } from './thumb';
+import { DEFAULT_END_MS, END_MS_OPTIONS, type EndMs } from './recorder';
 
 const KEY = {
   code: 'menulens.accessCode',
@@ -147,13 +148,15 @@ export const loadHomeTab = (): HomeTab => (read<HomeTab>(KEY.homeTab) === 'talk'
 export const saveHomeTab = (tab: HomeTab): void => { write(KEY.homeTab, tab); };
 
 // ── 대화 화면 설정(기기별): 말풍선 언어 쌍, 일본어 발음 보기 ──────────────────
-export type TalkPrefs = { readonly pair: TalkPair; readonly pron: boolean };
+/** endMs: 음성 인식 자동 완료 시간(말이 멈추고 기다릴 ms, 0 = 직접). 기기 전역, 모든 대화에 같이 적용 */
+export type TalkPrefs = { readonly pair: TalkPair; readonly pron: boolean; readonly endMs: EndMs };
 const PAIRS: readonly TalkPair[] = ['ko-ja', 'ko-en', 'ja-en'];
 
 export const loadTalkPrefs = (): TalkPrefs => {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY.talkPrefs) ?? '{}') as Partial<TalkPrefs>;
-    return { pair: raw.pair && PAIRS.includes(raw.pair) ? raw.pair : 'ko-ja', pron: raw.pron !== false };
-  } catch { return { pair: 'ko-ja', pron: true }; }
+    const endMs = END_MS_OPTIONS.find((v) => v === raw.endMs) ?? DEFAULT_END_MS;
+    return { pair: raw.pair && PAIRS.includes(raw.pair) ? raw.pair : 'ko-ja', pron: raw.pron !== false, endMs };
+  } catch { return { pair: 'ko-ja', pron: true, endMs: DEFAULT_END_MS }; }
 };
 export const saveTalkPrefs = (prefs: TalkPrefs): void => { try { localStorage.setItem(KEY.talkPrefs, JSON.stringify(prefs)); } catch { /* 무시 */ } };

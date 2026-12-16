@@ -2,8 +2,13 @@
 export const talk = {
   /** 말하기 버튼·받아 적기 상태. 키는 음성 인식 언어(버튼 자리·색은 대화의 내 언어가 정한다). live 는 그 언어 화자가 보는 글이라 그 언어로 */
   mic: {
-    ko: { label: '한국어', live: '듣는 중', status: '한국어 듣는 중 · 다 말하면 저절로 끝나요 · 누르면 바로 끝', hearing: '한국어 받아 적는 중' },
-    ja: { label: '日本語', live: '聞いています', status: '일본어 듣는 중 · 다 말하면 저절로 끝나요 · 누르면 바로 끝', hearing: '일본어 받아 적는 중' },
+    ko: { label: '한국어', live: '듣는 중', send: '눌러서 보내기', status: '한국어 듣는 중', hearing: '한국어 받아 적는 중' },
+    ja: { label: '日本語', live: '聞いています', send: '押して送信', status: '일본어 듣는 중', hearing: '일본어 받아 적는 중' },
+  },
+  /** 녹음 중 상태 줄의 뒷부분: 자동 완료(기다릴 시간)와 직접 */
+  endTail: {
+    auto: (wait: string) => `말이 멈추고 ${wait} 지나면 끝 · 누르면 바로 끝`,
+    manual: '다 말하면 다시 누르세요',
   },
   /** 다시 될 때까지 남은 시간 → 「40초」「12분」「2시간」 */
   wait: {
@@ -28,6 +33,13 @@ export const talk = {
   pairName: { 'ko-ja': '한국어 · 日本語', 'ko-en': '한국어 · English', 'ja-en': '日本語 · English' },
   /** 발음 보기 토글: 키는 상대 언어(대화의 them) */
   pronToggle: { ja: '일본어 발음 보기', ko: '한국어 발음 보기' },
+  /** 음성 인식 자동 완료 시간(기기 전역) */
+  endTitle: '음성 인식 자동 완료 시간',
+  endManual: '직접',
+  endHelp: {
+    auto: (wait: string) => `말이 멈추고 ${wait} 지나면 자동으로 보내요`,
+    manual: '다 말하면 마이크를 다시 눌러 보내요',
+  },
   on: '켬',
   off: '끔',
   helperTitle: '도우미',
