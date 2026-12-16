@@ -16,7 +16,8 @@ import { TalkBubble } from '../components/TalkBubble';
 import { ShowBig } from '../components/ShowBig';
 import { DotGlyph } from '../components/DotGlyph';
 import { TalkHelper } from './TalkHelper';
-import { useT, type Dict } from '../i18n';
+import { useT } from '../i18n';
+import { endLabel, sttNotice } from '../lib/useVoiceInput';
 import { useBackLayer } from '../lib/backNav';
 
 type Props = {
@@ -40,14 +41,6 @@ const PAIRS: readonly TalkPair[] = ['ko-ja', 'ko-en', 'ja-en'];
  * 평소: 그 색으로 채움. 녹음 중: 뒤집어 종이 바탕 + 그 색 굵은 테두리·글자 + ● 깜빡임 + 그 색 소리 막대, 눌린 듯 그림자 없음. 다른 쪽은 흐리게.
  */
 const ROLE_COLOR: Readonly<Record<'me' | 'them', string>> = { me: 'var(--vermilion)', them: 'var(--ink)' };
-
-type TalkDict = Dict['talk'];
-/** 다시 될 때까지 남은 시간 → 「40초 」「12분 」「2시간 」 */
-const waitLabel = (t: TalkDict, s: number): string => (s < 60 ? t.wait.seconds(s) : s < 3600 ? t.wait.minutes(Math.ceil(s / 60)) : t.wait.hours(Math.ceil(s / 3600)));
-/** 자동 완료 시간 → 「1.3초」. 0(직접)이면 「직접」 */
-const endLabel = (t: TalkDict, ms: number): string => (ms === 0 ? t.endManual : t.wait.seconds(ms / 1000));
-const sttNotice = (t: TalkDict, retryAfter: number | null): string =>
-  retryAfter !== null ? t.sttLimited(waitLabel(t, retryAfter)) : t.sttUnavailable;
 
 export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename }: Props) => {
   const t = useT();
@@ -203,12 +196,13 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
     const main = v.mainLang === lang.them;
     setShow({ text: v.main, lang: v.mainLang, kana: main && lang.them === 'ja' ? turn.kana : '', pron: main ? turn.pron : '' });
   };
-  /** 도우미의 「말해 볼 문장」(상대 언어)을 내 말풍선으로 넣고 바로 크게 보여준다 */
+  /** AI 도우미의 문장(상대 언어)을 내 말풍선으로 넣고 시트를 닫는다. 크게 보여주기는 따로 있다(2026-12-16: 두 버튼으로 나눔) */
   const sayFromHelper = (text: string, pron: string) => {
     addTurn({ ...withTranslation(newTurn('me', 'helper', text), lang.them, text), pron, status: 'done' });
     setHelperOpen(false);
-    setShow({ text, lang: lang.them, kana: '', pron });
   };
+  /** AI 도우미의 문장(상대 언어)을 크게 보여준다. 시트 위에 겹쳐 뜨고 닫으면 시트로 돌아간다 */
+  const showFromHelper = (text: string, kana: string, pron: string) => setShow({ text, lang: lang.them, kana: lang.them === 'ja' ? kana : '', pron });
   const setHelper = useCallback((helper: readonly HelperMsg[]) => setTalk((t) => ({ ...t, updatedAt: Date.now(), helper })), []);
 
   const recording = (voice: Lang) => rec?.lang === voice;
@@ -274,9 +268,10 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
             </>
           )}
         </div>
-        <button type="button" className="btn" onClick={() => { setPicker(false); setHelperOpen(true); }} aria-label={t.talk.helperAsk} title={t.talk.helperTitle}
+        <button type="button" className="btn" onClick={() => { setPicker(false); setHelperOpen(true); }} disabled={rec !== null || opening} aria-label={t.talk.helperAsk} title={t.talk.helperTitle}
           style={{ flexShrink: 0, width: 40, minHeight: 40, padding: 0 }}>
-          <DotGlyph name="sparkle" size={20} />
+          {/* 말하는 중에 열면 도우미에 한 말이 대화 녹음에도 들어가 상대 말풍선으로 번역된다: 녹음 중에는 막는다 */}
+          <DotGlyph name="robot" size={20} />
         </button>
       </header>
 
@@ -325,7 +320,8 @@ export const TalkScreen = ({ talk: initial, onSave, onBack, backLabel, onRename 
       </div>
 
       {show && <ShowBig text={show.text} lang={show.lang} kana={show.kana} pron={show.pron} pronLang={lang.me} onClose={() => setShow(null)} />}
-      {helperOpen && <TalkHelper turns={talk.turns} lang={lang} msgs={talk.helper} onMsgs={setHelper} onSay={sayFromHelper} onClose={() => setHelperOpen(false)} />}
+      {helperOpen && <TalkHelper turns={talk.turns} lang={lang} msgs={talk.helper} onMsgs={setHelper} onSay={sayFromHelper} onShow={showFromHelper}
+        tr={prefs.helperTr} onTr={(on) => changePrefs({ ...prefs, helperTr: on })} endMs={prefs.endMs} onClose={() => setHelperOpen(false)} />}
     </div>
   );
 };

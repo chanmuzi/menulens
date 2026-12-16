@@ -2,6 +2,7 @@
  * POST /api/talk — 대화 통역의 글자 쪽(번역·도우미·제목). LLM 은 _lib/llm 의 제공자. 기본이 Timely 이고 한도 문제면 Anthropic 직접 키로 한 번 더(fallback).
  * - { mode:'translate', text, turns } → NDJSON { t:'field', k, v }(필드가 완성되는 대로) … { t:'done', result, via } | { t:'error', m }
  * - { mode:'ask', turns, history, question } → NDJSON { t:'delta', text } … { t:'done', text, via } | { t:'error', m }
+ * - { mode:'say', text, turns } → { to, text, kana, pron, via } 도우미 「번역」: 묻는 말을 설명 없이 옮긴다(내 언어 → 상대 언어, 상대 언어 → 내 언어)
  * - { mode:'title', turns } → { title }
  * turns 는 앞선 대화 [{ who:'me'|'them', src, tr }] (최근 것만 잘라 보낸다). lang {me} 는 대화의 내 언어(앱 언어), 없으면 ko.
  * 발음(pron)은 모델이 아니라 규칙으로: 상대 언어가 일본어면 kana → 한글(kanaToHangul), 한국어면 번역문 → 가타카나(hangulToKana). 도우미의 「말해 볼 문장」 발음도 같다.
@@ -9,9 +10,9 @@
 import { codeFrom, isAllowed } from './_lib/access.js';
 import { errorJson, json } from './_lib/http.js';
 import { llmStream, llmText, type LlmRequest } from './_lib/llm.js';
-import { askSystem, titleSystem, translateSystem } from './_lib/talkPrompt.js';
+import { askSystem, kanaSystem, sayTranslateSystem, titleSystem, translateSystem } from './_lib/talkPrompt.js';
 import { parseTalkDirection, type TalkDirection } from './_lib/direction.js';
-import { pronOf, sayWithPron, stripSayPron } from './_lib/talkPron.js';
+import { cleanKana, pronOf, sayNeedsKana, sayWithPron, stripSayPron } from './_lib/talkPron.js';
 
 type Turn = { who: 'me' | 'them'; src: string; tr: string };
 type Body = { mode?: string; text?: string; question?: string; turns?: unknown; history?: unknown; lang?: unknown };
@@ -94,12 +95,61 @@ const ask = (b: Body, d: TalkDirection, signal: AbortSignal): Response => {
   const history = start < 0 ? [] : prior.slice(start);
   return stream(async (send) => {
     let full = '';
+    // 생각(adaptive)도 출력 한도 안에서 센다. 700 에서 답이 문장 중간에 끊긴 적이 있어 넉넉히(2026-12-16)
     const r = await stream_({
-      maxTokens: 700, system: askSystem(d),
+      maxTokens: 1500, system: askSystem(d),
       messages: [...history, { role: 'user', content: `대화 기록:\n${transcript(turns)}\n\n질문: ${question}` }],
     }, (t) => { full += t; send({ t: 'delta', text: t }); }, signal);
-    send({ t: 'done', text: sayWithPron(full, d), via: r.via });
+    send({ t: 'done', text: await withSayPron(full, d, signal), via: r.via });
   }, signal);
+};
+
+/** 일본어 문장의 히라가나 읽기만 받는다. 실패하면 '' (발음 없이 카드만) */
+const kanaOf = async (sentence: string, signal: AbortSignal): Promise<string> => {
+  try {
+    const r = await llmText({ maxTokens: 200, think: 'off', system: kanaSystem, messages: [{ role: 'user', content: sentence }] }, { signal, fallback: true });
+    return r.text.trim().split('\n')[0] ?? '';
+  } catch { return ''; }
+};
+
+/**
+ * 도우미 답 끝의 「말해 볼 문장」 줄에 규칙 발음을 붙인다. 모델이 히라가나 읽기를 빼먹거나 한글 발음을 직접 쓰면(규칙이 '' 를 돌려줌)
+ * 읽기만 한 번 더 받아 만든다(상대 언어가 일본어일 때). 줄이 없으면 답 그대로
+ */
+const withSayPron = async (text: string, d: TalkDirection, signal: AbortSignal): Promise<string> => {
+  const sentence = sayNeedsKana(text, d);
+  return sentence ? sayWithPron(text, d, await kanaOf(sentence, signal)) : sayWithPron(text, d);
+};
+
+/** 모델이 JSON 뒤에 고쳐 쓴 JSON 을 한 번 더 붙이는 경우가 있다(2026-12-16 측정 1/6): 마지막 객체를 쓴다 */
+const lastJson = (text: string): Record<string, unknown> => {
+  const all = text.match(/\{[^{}]*\}/g) ?? [];
+  if (all.length === 0) throw new Error('no json');
+  return JSON.parse(all[all.length - 1]!) as Record<string, unknown>;
+};
+
+/** 도우미 「번역」. 내 언어로 물으면 상대 언어 문장 + 발음, 상대 언어로 물으면 내 언어 문장 */
+const say = async (b: Body, d: TalkDirection, signal: AbortSignal): Promise<Response> => {
+  const text = str(b.text, MAX_TEXT);
+  if (!text) return errorJson('text is required', 400);
+  const turns = toTurns(b.turns, 8);
+  let parsed: Record<string, unknown>;
+  let via: string;
+  try {
+    const r = await llmText({
+      maxTokens: 400, think: 'off', system: sayTranslateSystem(d),
+      messages: [{ role: 'user', content: `대화 기록:\n${transcript(turns)}\n\n입력: ${text}` }],
+    }, { signal, fallback: true });
+    parsed = lastJson(r.text);
+    via = r.via;
+  } catch (e) { return errorJson(e instanceof Error ? e.message : String(e), 502); }
+  const to = parsed.to === d.me ? d.me : d.them;
+  const out = str(parsed.text, MAX_TEXT);
+  if (!out) return errorJson('empty translation', 502);
+  // 상대 언어로 옮긴 것에만 내가 읽을 발음. 일본어면 히라가나 읽기도 함께(크게 보여주기에 쓴다)
+  const kana = to === d.them && d.them === 'ja' ? cleanKana(str(parsed.kana, MAX_TEXT)).replace(/\s+/g, ' ').trim() : '';
+  const pron = to === d.them ? pronOf(d, out, kana) : '';
+  return json({ to, text: out, kana, pron, via });
 };
 
 const title = async (b: Body, d: TalkDirection, signal: AbortSignal): Promise<Response> => {
@@ -124,6 +174,7 @@ const handler = async (req: Request): Promise<Response> => {
   try {
     if (b.mode === 'translate') return translate(b, d, req.signal);
     if (b.mode === 'ask') return ask(b, d, req.signal);
+    if (b.mode === 'say') return await say(b, d, req.signal);
     if (b.mode === 'title') return await title(b, d, req.signal);
     return errorJson('unknown mode', 400);
   } catch (e) {

@@ -149,14 +149,15 @@ export const saveHomeTab = (tab: HomeTab): void => { write(KEY.homeTab, tab); };
 
 // ── 대화 화면 설정(기기별): 말풍선 언어 쌍, 일본어 발음 보기 ──────────────────
 /** endMs: 음성 인식 자동 완료 시간(말이 멈추고 기다릴 ms, 0 = 직접). 기기 전역, 모든 대화에 같이 적용 */
-export type TalkPrefs = { readonly pair: TalkPair; readonly pron: boolean; readonly endMs: EndMs };
+/** helperTr: AI 도우미 「번역」 켬(기기 전역, 기본 끔) */
+export type TalkPrefs = { readonly pair: TalkPair; readonly pron: boolean; readonly endMs: EndMs; readonly helperTr: boolean };
 const PAIRS: readonly TalkPair[] = ['ko-ja', 'ko-en', 'ja-en'];
 
 export const loadTalkPrefs = (): TalkPrefs => {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY.talkPrefs) ?? '{}') as Partial<TalkPrefs>;
     const endMs = END_MS_OPTIONS.find((v) => v === raw.endMs) ?? DEFAULT_END_MS;
-    return { pair: raw.pair && PAIRS.includes(raw.pair) ? raw.pair : 'ko-ja', pron: raw.pron !== false, endMs };
-  } catch { return { pair: 'ko-ja', pron: true, endMs: DEFAULT_END_MS }; }
+    return { pair: raw.pair && PAIRS.includes(raw.pair) ? raw.pair : 'ko-ja', pron: raw.pron !== false, endMs, helperTr: raw.helperTr === true };
+  } catch { return { pair: 'ko-ja', pron: true, endMs: DEFAULT_END_MS, helperTr: false }; }
 };
 export const saveTalkPrefs = (prefs: TalkPrefs): void => { try { localStorage.setItem(KEY.talkPrefs, JSON.stringify(prefs)); } catch { /* 무시 */ } };

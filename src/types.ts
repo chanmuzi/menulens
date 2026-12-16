@@ -138,7 +138,9 @@ export type TalkTurn = {
 };
 
 /** 도우미(상대에게 안 보이는 질문) 대화 한 줄 */
-export type HelperMsg = { readonly role: 'me' | 'bot'; readonly text: string; readonly at: number };
+/** 도우미 「번역」 결과(봇 메시지): 옮긴 언어와, 상대 언어로 옮겼으면 히라가나 읽기·내가 읽을 발음 */
+export type HelperTr = { readonly to: 'ko' | 'ja'; readonly kana: string; readonly pron: string };
+export type HelperMsg = { readonly role: 'me' | 'bot'; readonly text: string; readonly at: number; readonly tr?: HelperTr };
 
 /** 대화 기록 하나. 새 대화를 시작하면 생기고, 첫 마디가 끝나야 저장된다 */
 export type Talk = {

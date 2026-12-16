@@ -42,8 +42,8 @@ export const talk = {
   },
   on: '켬',
   off: '끔',
-  helperTitle: '도우미',
-  helperAsk: '도우미에게 묻기',
+  helperTitle: 'AI 도우미',
+  helperAsk: 'AI 도우미에게 묻기',
   /** 본문 */
   /** 빈 대화 안내: 키는 내 언어(대화의 me) */
   intro: {
@@ -58,10 +58,17 @@ export const talk = {
   inputAria: '번역할 글',
   sendTranslate: '번역해서 보내기',
   /** 도우미 시트 */
-  helperHidden: '상대에게는 보이지 않아요',
   helperIntro: '지금까지 나눈 대화를 보고 답해요. 상대에게 바로 묻기 애매한 걸 물어보세요.',
   sayLabel: '말해 볼 문장',
-  sayInsert: '대화에 넣고 보여주기',
+  sayInsert: '대화에 넣기',
+  showBig: '크게 보여주기',
+  /** 「번역」 켜기: 묻는 말을 설명 없이 그대로 옮긴다 */
+  trToggle: '번역',
+  trAria: '번역: 묻는 말을 그대로 옮기기',
+  trPlaceholder: '번역할 말',
+  translatingNow: '번역 중',
+  helperMic: '말해서 묻기',
+  helperMicStop: '말 끝내고 보내기',
   thinking: '생각 중',
   helperPlaceholder: '궁금한 걸 물어보세요',
   send: '보내기',
