@@ -39,7 +39,7 @@ export const NoticePanel = ({ scan, rate, selected, onSelect, badges }: Props) =
   const fromList = useRef(false);
   /** 사진에서 골라 도착한 줄(깜빡임 대상). 같은 줄을 다시 골라도 깜빡이게 횟수를 함께 든다 */
   const [flash, setFlash] = useState<{ readonly i: number; readonly n: number } | null>(null);
-  // 사진의 덮개를 누르면 번역문으로 넘어가 그 문단이 보이게 한다: 목록 안에서 스크롤하고, 사진에서 골랐으면 페이지도 그 줄까지 내린다
+  // 사진의 덮개를 누르면 번역문으로 넘어가 그 문단이 보이게 한다: 사진에서 골랐으면 페이지를 그 줄까지 내린다(목록은 페이지와 함께 스크롤)
   useEffect(() => {
     // 목록에서 같은 줄을 다시 눌러 해제한 경우에도 표시를 지운다(다음 사진 선택이 목록 선택으로 오인되지 않게)
     const local = fromList.current;
@@ -52,7 +52,6 @@ export const NoticePanel = ({ scan, rate, selected, onSelect, badges }: Props) =
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const box = listRef.current, row = box?.querySelector<HTMLElement>(`[data-i="${selected}"]`);
       if (!box || !row) return;
-      if (row.offsetTop < box.scrollTop || row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop - box.clientHeight / 3;
       if (local) return;
       const r = row.getBoundingClientRect();
       // 화면 위에서 1/3 쯤에 오게(아래 말풍선 버튼에 가리지 않게). 이미 다 보이면 그대로
@@ -73,10 +72,12 @@ export const NoticePanel = ({ scan, rate, selected, onSelect, badges }: Props) =
 
   return (
     <section aria-label={t.result.noticeSectionAria} className="frame frame--flat" style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ padding: 8, borderBottom: '2px solid var(--ink)', display: 'flex' }}>
+      {/* 탭은 화면 위에 붙어 따라온다: 긴 번역문 끝에서도 해설·원문으로 바로 바꿀 수 있게 */}
+      <div style={{ padding: 8, borderBottom: '2px solid var(--ink)', display: 'flex', position: 'sticky', top: 0, zIndex: 2, background: 'var(--paper-2)' }}>
         <div className="notice-tabs" style={{ flex: 1 }}><Segmented label={t.result.noticeTabsLabel} size="small" value={current} onChange={setTab} options={options} /></div>
       </div>
-      <div ref={listRef} style={{ position: 'relative', padding: '12px 14px', maxHeight: '46vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 15, lineHeight: 1.65 }}>
+      {/* 높이를 묶지 않고 내용만큼 펼친다(페이지와 함께 스크롤). 46vh 안쪽 스크롤은 표시가 없어 잘린 것처럼 보였다(2026-12-16 피드백) */}
+      <div ref={listRef} style={{ position: 'relative', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 15, lineHeight: 1.65 }}>
         {current === 'sum' && (scan.summary
           ? <>
               <p style={{ margin: 0 }}><WithConverted text={scan.summary.text} currency={scan.currency} rate={rate} /></p>
