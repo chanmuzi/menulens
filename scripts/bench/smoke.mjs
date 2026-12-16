@@ -65,10 +65,11 @@ else {
       const res = await fetch(`${base}/api/analyze`, { method: 'POST', headers: H, body: JSON.stringify({ image: fs.readFileSync(img).toString('base64'), mediaType: 'image/png', lang: 'ko' }) });
       if (!res.ok) return { status: res.status };
       const s = { items: 0, details: 0, groups: 0, done: false, error: null, mode: null };
-      await ndjson(res, (ev) => { if (ev.t === 'item') { s.items++; items.push(ev.item); } if (ev.t === 'details') s.details += ev.items.length; if (ev.t === 'groups') s.groups = ev.groups.length; if (ev.t === 'done') s.done = true; if (ev.t === 'error') s.error = ev.m; if (ev.t === 'mode') s.mode = ev.mode; });
+      await ndjson(res, (ev) => { if (ev.t === 'item') { s.items++; items.push(ev.item); } if (ev.t === 'details') s.details += ev.items.length; if (ev.t === 'groups') s.groups = ev.groups.length; if (ev.t === 'done') s.done = true; if (ev.t === 'error') s.error = ev.m; if (ev.t === 'mode') s.mode = ev.mode; if (ev.t === 'ocr' && ev.error) s.ocrError = String(ev.error).slice(0, 60); });
       return { status: 200, ...s };
     });
-    add('analyze 메뉴판', r.status === 200 && r.done && r.items > 0 && !r.error, r.status === 200 ? `${r.mode} 항목 ${r.items} 설명 ${r.details} 묶음 ${r.groups} ${ms}ms${r.error ? ' 오류 ' + r.error : ''}` : `HTTP ${r.status}`);
+    // 합성 메뉴판은 OCR 로 읽혀야 한다. image 면 OCR 키·호출 문제로 폴백한 것이라 실패로 본다(2026-12-16 키 무효를 통과로 놓친 사례)
+    add('analyze 메뉴판', r.status === 200 && r.done && r.items > 0 && !r.error && r.mode === 'ocr', r.status === 200 ? `${r.mode} 항목 ${r.items} 설명 ${r.details} 묶음 ${r.groups} ${ms}ms${r.error ? ' 오류 ' + r.error : ''}${r.mode !== 'ocr' ? ' (OCR 이 아님: Upstage 키·호출 확인)' : ''}${r.ocrError ? ' ' + r.ocrError : ''}` : `HTTP ${r.status}`);
   } catch (e) { add('analyze 메뉴판', false, String(e)); }
 }
 // 5. chat (글자만)

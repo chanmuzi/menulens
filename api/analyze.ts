@@ -233,6 +233,8 @@ const handler = async (req: Request): Promise<Response> => {
       try {
         let ocr: OcrResult | null = null;
         let ocrFailed = false;
+        // OCR 을 못 쓰면 이미지 폴백으로 조용히 넘어가 결과가 빈약해진다. 키 만료·누락을 로그로 바로 알 수 있게 남긴다(2026-12-16 키 무효 사례)
+        if (!upstageKey) console.error('[ocr] UPSTAGE_API_KEY 없음: 이미지 폴백으로 처리');
         if (upstageKey) {
           try {
             const r = await runOcr(image, mediaType, upstageKey, signal);
@@ -241,6 +243,7 @@ const handler = async (req: Request): Promise<Response> => {
           } catch (e) {
             if (signal.aborted) throw e;
             ocrFailed = true;
+            console.error(`[ocr] 실패, 이미지 폴백으로 처리: ${String(e).slice(0, 200)}`);
             send({ t: 'ocr', width: 1, height: 1, words: [], rotation: 0, tilt: 0, ms: 0, used: false, error: String(e) });
           }
         }
