@@ -65,7 +65,7 @@
 1. 사용자가 `.env` 의 해당 줄(`ANTHROPIC_API_KEY`·`TIMELY_API_KEY` 등)을 고친다.
 2. 사용자가 프롬프트에서 `! grep '^<이름>=' .env | cut -d= -f2- | tr -d '\n"' | npx vercel env add <이름> production --force` 를 실행한다(값이 화면·로그에 안 남음). Secret 으로 저장돼 대시보드·`env pull` 로 다시 읽을 수 없고, `vercel env ls` 의 「N d ago」는 덮어써도 바뀌지 않아 교체 여부의 근거가 안 된다. 근거는 CLI 의 `✓ Overrode` 와 재배포 뒤 스모크다.
 3. **환경변수는 새 배포부터 반영된다.** 다음 merge 를 기다리거나, 사용자가 허락하면 같은 커밋 재배포(`npx vercel redeploy <현재 프로덕션 배포 URL> --environment production`). 재배포 뒤 두 도메인이 새 배포를 가리키는지 `vercel alias ls` 로 본다.
-4. `node scripts/bench/smoke.mjs <주소>`. 실패하면 함수 로그(`npx vercel logs <배포 URL>`, Hobby 는 최근 것만 보관)에서 `[llm] <제공자> <상태>` 를 보고, 같은 실패가 로컬 `pnpm dev` + `smoke.mjs http://localhost:5173` 에서도 나면 키 자체 문제다.
+4. `node scripts/bench/smoke.mjs <주소>`. 실패하면 함수 로그(`npx vercel logs <배포 URL>`, Hobby 는 최근 것만 보관)에서 `[llm] <제공자> <상태>`·`[ocr] …`(실패 또는 `UPSTAGE_API_KEY 없음`. OCR 이 안 되면 이미지 폴백으로 넘어가 결과가 빈약해진다) 를 보고, 같은 실패가 로컬 `pnpm dev` + `smoke.mjs http://localhost:5173` 에서도 나면 키 자체 문제다.
 5. Anthropic 예비 키는 스모크가 지나가지 않는다(Timely 가 한도로 거절할 때만 쓰임). 키 자체는 무료 조회 `GET /v1/models` 가 200 인지로 확인한다.
 
 ## Redis 연결 경위 (2026-10-20)
