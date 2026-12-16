@@ -86,6 +86,8 @@ img { display: block; max-width: 100%; }
 .steam { position: absolute; width: 4px; height: 8px; background: var(--muted); animation: ml-steam 1.6s steps(5) infinite; }
 .block--next { animation: ml-fill 1.2s steps(1) infinite; }
 .pop { animation: ml-pop 160ms steps(3) both; }
+/* 안내문 번역문 줄 버튼: 버튼 기본 모양만 지운다. 인라인 all: unset 은 .flash 의 테두리·애니메이션까지 지워 깜빡임이 보이지 않았다(2026-12-16) */
+.notice-row { appearance: none; border: 0; border-radius: 0; text-align: left; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 .flash { outline: 2px solid transparent; outline-offset: 1px; animation: ml-flash 1.2s steps(1) both; }
 
 @media (prefers-reduced-motion: reduce) {
