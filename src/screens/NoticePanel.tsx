@@ -2,13 +2,14 @@
  * 안내문 사진 아래 정리 영역: 요약 / 번역문 / 원문.
  * 요약은 사진에 적힌 내용만, 사진에 없는 일반 상식은 「참고」 상자로 따로 보여 규칙과 헷갈리지 않게 한다.
  * 덮개와 번역문 줄은 같은 선택을 공유한다: 한쪽을 누르면 다른 쪽이 강조되고, 다시 누르면 해제된다.
- * 사진(덮개·번호)에서 고르면 페이지를 그 줄까지 내리고 테두리를 깜빡여 「이 글이 이 뜻」임을 바로 보이게 한다(2026-11-09 피드백).
+ * 사진(덮개·번호)에서 고르면 페이지를 그 줄까지 내리고, 스크롤이 멈춘 뒤 테두리를 깜빡여 「이 글이 이 뜻」임을 바로 보이게 한다(2026-11-09 피드백, 2026-12-16 스크롤 뒤로).
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Currency, Rate, Scan } from '../types';
 import { Segmented } from '../components/Segmented';
 import { formatConverted, splitMoney } from '../lib/money';
 import { useT } from '../i18n';
+import { afterScrollSettles } from '../lib/scrollSettle';
 
 type Tab = 'sum' | 'ko' | 'ja';
 type Props = {
@@ -48,19 +49,24 @@ export const NoticePanel = ({ scan, rate, selected, onSelect, badges }: Props) =
     if (selected === null || local) setFlash(null);
     if (selected === null) return;
     setTab('ko');
+    let raf = 0;
+    let cancelSettle = () => {};
     // 탭이 바뀐 뒤 그려진 줄을 찾도록 두 프레임 기다린다
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
       const box = listRef.current, row = box?.querySelector<HTMLElement>(`[data-i="${selected}"]`);
       if (!box || !row) return;
       if (local) return;
+      const flashNow = () => setFlash((f) => ({ i: selected, n: (f?.n ?? 0) + 1 }));
       const r = row.getBoundingClientRect();
       // 화면 위에서 1/3 쯤에 오게(아래 말풍선 버튼에 가리지 않게). 이미 다 보이면 그대로
       if (r.top < 0 || r.bottom > window.innerHeight * 0.8) {
         const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         window.scrollTo({ top: window.scrollY + r.top - window.innerHeight / 3, behavior: smooth ? 'smooth' : 'auto' });
-      }
-      setFlash((f) => ({ i: selected, n: (f?.n ?? 0) + 1 }));
-    }));
+        // 깜빡임은 스크롤이 멈춘 뒤에: 움직이는 동안 깜빡이면 줄을 눈으로 따라가지 못해 보이지 않는다
+        cancelSettle = afterScrollSettles(flashNow);
+      } else flashNow();
+    }); });
+    return () => { cancelAnimationFrame(raf); cancelSettle(); };
   }, [selected]);
   const current: Tab = tab === 'sum' && !hasSummary ? 'ko' : tab;
   const allJa = scan.notes.map((n) => n.text).join('\n');
@@ -93,8 +99,8 @@ export const NoticePanel = ({ scan, rate, selected, onSelect, badges }: Props) =
           const badge = badges.get(i);
           const on = selected === i;
           return (
-            <button key={flash?.i === i && on ? `${i}-${flash.n}` : i} type="button" data-i={i} aria-pressed={on} className={flash?.i === i && on ? 'flash' : undefined} onClick={() => { fromList.current = true; onSelect(i); }}
-              style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'flex', gap: 8, alignItems: 'baseline', padding: '2px 4px', margin: '0 -4px',
+            <button key={flash?.i === i && on ? `${i}-${flash.n}` : i} type="button" data-i={i} aria-pressed={on} className={flash?.i === i && on ? 'notice-row flash' : 'notice-row'} onClick={() => { fromList.current = true; onSelect(i); }}
+              style={{ cursor: 'pointer', display: 'flex', gap: 8, alignItems: 'baseline', padding: '2px 4px', margin: '0 -4px',
                 background: on ? 'color-mix(in srgb, var(--vermilion) 14%, transparent)' : 'transparent', fontWeight: n.role === 'title' ? 700 : 400 }}>
               {badge !== undefined && <span className="dot" style={{ flexShrink: 0, minWidth: 20, height: 20, padding: '0 4px', background: on ? 'var(--vermilion)' : 'var(--ink)', color: 'var(--paper-2)', fontSize: 11, lineHeight: '20px', textAlign: 'center' }}>{badge}</span>}
               <span style={{ minWidth: 0 }}>
