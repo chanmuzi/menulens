@@ -2,8 +2,8 @@
 import type { Currency, MenuItem, Scan, ScanLang } from '../types';
 import { payable } from './money';
 import { dict } from '../i18n';
-import { oneOrderText, orderText, type OrderMode, type OrderText } from './orderText';
-export type { OrderMode, OrderText } from './orderText';
+import { oneOrderText, orderText, type OrderText } from './orderText';
+export type { OrderText } from './orderText';
 
 /** 사진 한 장의 수량: 항목 id → 수량. 항목 id(「묶음:순번」)는 사진마다 겹치므로 사진 밖에서는 BatchOrder 로 다룬다 */
 export type Order = Readonly<Record<string, number>>;
@@ -65,16 +65,10 @@ export const linesCurrency = (lines: readonly OrderLine[]): Currency => lines[0]
 /** 주문서의 방향: 첫 줄의 것. 비어 있으면 일→한 */
 export const linesLang = (lines: readonly OrderLine[]): ScanLang => lines[0]?.lang ?? { src: 'ja', dst: 'ko' };
 
-/** 세그먼트 옵션. 라벨은 호출 시점의 앱 언어로 */
-export const orderModes = (): ReadonlyArray<{ readonly value: OrderMode; readonly label: string }> => {
-  const m = dict().order.modes;
-  return [{ value: 'first', label: m.first }, { value: 'more', label: m.more }, { value: 'plain', label: m.plain }];
-};
-
 /** 직원에게 보여줄 원문 · 발음 · 뜻. 뜻 줄은 사진의 번역 언어(lang.dst) 사전으로(이름 tr 이 그 언어라, 앱 언어를 바꾼 뒤 연 기록도 섞이지 않는다) */
-export const buildOrderText = (lines: readonly OrderLine[], mode: OrderMode = 'first'): OrderText => {
+export const buildOrderText = (lines: readonly OrderLine[]): OrderText => {
   const lang = linesLang(lines);
-  return orderText(dict(lang.dst).order, lines, mode, lang);
+  return orderText(dict(lang.dst).order, lines, lang);
 };
 /** 상세 시트의 「하나 주세요」 문구 */
 export const buildOneOrderText = (item: MenuItem, lang: ScanLang): OrderText => oneOrderText(dict(lang.dst).order, item, lang);

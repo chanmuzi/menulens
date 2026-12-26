@@ -2,9 +2,8 @@
 import { useEffect, useState } from 'react';
 import type { Rate } from '../types';
 import { formatConverted, formatMoney, formatPrice } from '../lib/money';
-import { buildOrderText, linesCurrency, linesLang, orderModes, total, totalCount, type OrderLine, type OrderMode } from '../lib/order';
+import { buildOrderText, linesCurrency, linesLang, total, totalCount, type OrderLine } from '../lib/order';
 import { QtyStepper } from '../components/QtyStepper';
-import { Segmented } from '../components/Segmented';
 import { useT } from '../i18n';
 import { useBackLayer } from '../lib/backNav';
 
@@ -18,11 +17,9 @@ export const OrderSheet = ({ lines, rate, photos, onQty, onClear, onClose }: Pro
   // 크게 보기는 시트 위의 한 겹: 뒤로 가기는 먼저 주문서로 돌아온다
   useBackLayer(big, () => setBig(false));
   const [copied, setCopied] = useState(false);
-  // 상황(첫 주문·추가 주문·항목만). 시트를 열 때마다 첫 주문으로 시작한다
-  const [mode, setMode] = useState<OrderMode>('first');
   useEffect(() => { if (lines.length === 0) onClose(); }, [lines.length, onClose]);
 
-  const text = buildOrderText(lines, mode);
+  const text = buildOrderText(lines);
   const [sum, hasUnknown] = total(lines);
   const currency = linesCurrency(lines);
   const lang = linesLang(lines);
@@ -76,10 +73,7 @@ export const OrderSheet = ({ lines, rate, photos, onQty, onClear, onClose }: Pro
         </div>
 
         <div style={{ background: 'var(--paper-dark)', border: '2px solid var(--ink)', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="dot small" style={{ color: 'var(--vermilion)' }}>{t.order.showStaff}</span>
-            <Segmented size="small" label={t.order.modeLabel} value={mode} onChange={setMode} options={orderModes()} />
-          </div>
+          <span className="dot small" style={{ color: 'var(--vermilion)' }}>{t.order.showStaff}</span>
           <p lang={lang.src} className={srcClass} style={{ margin: 0, fontSize: 17, lineHeight: 1.5, whiteSpace: 'pre-wrap', fontWeight: lang.src === 'ja' ? undefined : 600 }}>{text.src}</p>
           {text.pron && <p style={{ margin: 0, fontSize: 13, fontWeight: 500, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{text.pron}</p>}
           {lang.src !== lang.dst && <p className="muted small" style={{ margin: 0, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{text.tr}</p>}
