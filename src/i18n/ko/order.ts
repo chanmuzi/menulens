@@ -18,6 +18,24 @@ export const order = {
   backFromBig: '돌아가기',
   /** 주문 문구의 뜻 줄: 목록 구분 부호와 맺음말. 원문 맺음말은 orderText.ts 의 JA_TAIL·KO_TAIL */
   frames: { sep: ',', tail: '부탁해요.' },
+  /** 주문했어요 · 주문한 것(차수별 기록) */
+  ordered: '주문했어요',
+  orderedAria: '지금 담은 것을 주문한 것에 남기고 주문서 비우기',
+  cartTitle: '이번에 담은 것',
+  cartEmpty: '비었어요. 추가로 담으면 여기에 모여요.',
+  history: '주문한 것',
+  historyAll: '합친 것',
+  roundN: (n: number) => `${n}차`,
+  roundHead: (n: number, time: string) => `${n}차 · ${time}`,
+  historyTotal: (count: number, sum: string) => `${count}개 · ${sum}`,
+  historyView: '주문한 것 보기',
+  addAgain: (label: string) => `${label} 다시 담기`,
+  removeRound: '이 주문 지우기',
+  removeRoundTitle: (n: number) => `${n}차 주문을 지울까요?`,
+  removeRoundBody: '주문한 것에서만 빠져요. 이번에 담은 것은 그대로예요.',
+  removeRoundConfirm: '지우기',
+  barHistory: (n: number) => `주문한 것 · ${n}개`,
+  ateBadge: (n: number) => `먹음 ×${n}`,
   /** 상세 시트의 한 개 주문 문구 뜻 */
   oneOrder: (tr: string) => `「${tr} 하나 주세요」`,
   /** 수량 스테퍼 aria */

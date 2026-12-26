@@ -1,15 +1,32 @@
-/** 주문 문구 시트: 담은 목록·합계, 직원에게 보여줄 원문(크게), 앱 언어 글자로 읽는 발음, 뜻. 복사·비우기. 묶음이면 줄마다 어느 사진에서 담았는지 번호를 단다. */
+/** 주문 문구 시트: 담은 목록·합계, 직원에게 보여줄 원문(크게), 앱 언어 글자로 읽는 발음, 뜻. 복사·비우기·주문했어요. 묶음이면 줄마다 어느 사진에서 담았는지 번호를 단다. 아래에 「주문한 것」(차수별 기록). */
 import { useEffect, useState } from 'react';
-import type { Rate } from '../types';
+import type { Rate, Scan } from '../types';
 import { formatConverted, formatMoney, formatPrice } from '../lib/money';
 import { buildOrderText, linesCurrency, linesLang, total, totalCount, type OrderLine } from '../lib/order';
 import { QtyStepper } from '../components/QtyStepper';
+import type { Round } from '../lib/orderHistory';
+import { OrderHistory } from './OrderHistory';
 import { useT } from '../i18n';
 import { useBackLayer } from '../lib/backNav';
 
-type Props = { readonly lines: readonly OrderLine[]; readonly rate: Rate | null; /** 묶음의 사진 수. 2장 이상이면 줄에 「사진 N」 표시 */ readonly photos: number; readonly onQty: (scanId: string, id: string, qty: number) => void; readonly onClear: () => void; readonly onClose: () => void };
+type Props = {
+  readonly lines: readonly OrderLine[];
+  readonly rate: Rate | null;
+  readonly batch: readonly Scan[];
+  /** 주문한 것(차수별). 비어 있으면 아래 영역이 없다 */
+  readonly rounds: readonly Round[];
+  readonly onQty: (scanId: string, id: string, qty: number) => void;
+  readonly onClear: () => void;
+  /** 지금 담은 것을 한 차수로 남기고 비운다 */
+  readonly onOrdered: () => void;
+  readonly onAddAgain: (scanId: string, itemId: string) => void;
+  readonly onRemoveRound: (at: number) => void;
+  readonly onClose: () => void;
+};
 
-export const OrderSheet = ({ lines, rate, photos, onQty, onClear, onClose }: Props) => {
+export const OrderSheet = ({ lines, rate, batch, rounds, onQty, onClear, onOrdered, onAddAgain, onRemoveRound, onClose }: Props) => {
+  const photos = batch.length;
+  const hasCart = lines.length > 0;
   const t = useT();
   // 시스템 뒤로 가기(안드로이드 뒤로 버튼, Safari 스와이프)와 Escape 는 화면을 옮기기 전에 이것부터 닫는다
   useBackLayer(true, onClose);
@@ -17,7 +34,8 @@ export const OrderSheet = ({ lines, rate, photos, onQty, onClear, onClose }: Pro
   // 크게 보기는 시트 위의 한 겹: 뒤로 가기는 먼저 주문서로 돌아온다
   useBackLayer(big, () => setBig(false));
   const [copied, setCopied] = useState(false);
-  useEffect(() => { if (lines.length === 0) onClose(); }, [lines.length, onClose]);
+  // 담은 것도 주문한 것도 없으면 닫는다(주문했어요로 비워도 주문한 것은 남아 시트가 열려 있다)
+  useEffect(() => { if (lines.length === 0 && rounds.length === 0) onClose(); }, [lines.length, rounds.length, onClose]);
 
   const text = buildOrderText(lines);
   const [sum, hasUnknown] = total(lines);
@@ -46,9 +64,11 @@ export const OrderSheet = ({ lines, rate, photos, onQty, onClear, onClose }: Pro
       <div style={{ position: 'relative', width: '100%', maxWidth: 480, maxHeight: '88dvh', overflow: 'auto', background: 'var(--paper-2)', borderTop: '3px solid var(--ink)', padding: '12px 20px calc(20px + var(--safe-bottom))', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div aria-hidden="true" style={{ width: 40, height: 4, background: 'var(--paper-dark)', alignSelf: 'center' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <div id="order-title" className="dot" style={{ fontSize: 18 }}>{t.order.title} <span className="muted" style={{ fontSize: 13 }}>· {t.order.countSuffix(totalCount(lines))}</span></div>
-          <button type="button" className="btn btn--quiet" onClick={onClear} style={{ minHeight: 32, padding: '0 6px' }}>{t.order.clear}</button>
+          <div id="order-title" className="dot" style={{ fontSize: 18 }}>{t.order.title}{hasCart && <span className="muted" style={{ fontSize: 13 }}> · {t.order.countSuffix(totalCount(lines))}</span>}</div>
+          {hasCart && <button type="button" className="btn btn--quiet" onClick={onClear} style={{ minHeight: 32, padding: '0 6px' }}>{t.order.clear}</button>}
         </div>
+        {!hasCart && <p className="muted small" style={{ margin: 0, padding: 14, border: '2px dashed var(--muted)', textAlign: 'center', lineHeight: 1.6 }}>{t.order.cartEmpty}</p>}
+        {hasCart && <>
 
         <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {lines.map(({ scanId, photo, item, qty }) => (
@@ -83,6 +103,11 @@ export const OrderSheet = ({ lines, rate, photos, onQty, onClear, onClose }: Pro
           <button type="button" className="btn" onClick={() => void copy()} style={{ flex: 1 }}>{copied ? t.common.copied : t.order.copyPhrase(lang.src)}</button>
           <button type="button" className="btn btn--primary" onClick={() => setBig(true)} style={{ flex: 1, fontWeight: 600 }}>{t.order.showBig}</button>
         </div>
+          {/* 주문을 마쳤으면 지금 담은 것을 「주문한 것」 한 차수로 남기고 비운다(추가 주문을 새로 담을 수 있게) */}
+          <button type="button" className="btn" aria-label={t.order.orderedAria} onClick={onOrdered} style={{ fontWeight: 600 }}>✓ {t.order.ordered}</button>
+        </>}
+
+        {rounds.length > 0 && <OrderHistory batch={batch} rounds={rounds} photos={photos} onAddAgain={onAddAgain} onRemoveRound={onRemoveRound} />}
         <button type="button" className="btn btn--quiet" onClick={onClose}>{t.common.close}</button>
       </div>
     </div>
