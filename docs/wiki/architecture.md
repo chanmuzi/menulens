@@ -37,13 +37,13 @@ api/            Vercel Functions (Node.js, Web 표준 fetch 핸들러, ESM — �
          stt(Groq → Gemini) llm(제공자 선택·요청 형식 변환·스트리밍 읽기, talk 의 한도 시 Anthropic 예비 경로) talkPrompt(번역·제목·도우미, 방향 함수) talkPron(통역 규칙 발음·「말해 볼 문장」 발음) sayLine(「말해 볼 문장」 파서, 클라이언트도 import)
 src/
   App.tsx       화면 상태 머신 gate → home ⇄ history → confirm(모음·자르기) → processing → result, home ⇄ talk(대화 통역), 스캔 오케스트레이션(runScan·startScans·addScans), 대화 목록·이름 고치기·지우기
-  screens/      Gate Home(사진·대화 탭) History(사진·대화 탭) ConfirmBatch Crop Processing Result(OverlayView·CardsView·NoticePanel·ItemSheet·OrderSheet·ChatPopup) LeaveDialog(중단 확인)
+  screens/      Gate Home(사진·대화 탭) History(사진·대화 탭) ConfirmBatch Crop Processing Result(OverlayView·CardsView·NoticePanel·ItemSheet·OrderSheet(아래 OrderHistory)·ChatPopup) LeaveDialog(중단 확인)
                 Talk(대화 통역: 말풍선·말하기·글로 쓰기·표시 언어) TalkHelper(AI 도우미 시트: 「번역」 켜기·마이크)
   components/   NoticeCovers(안내문 문단 덮개·번호) MenuPhoto(회전·기울기·확대·핀치 줌) BatchStrip(사진 띠·더 찍기) ScanRow(기록 줄) DotGlyph(연필·휴지통·카메라·말풍선 등 10×10, Segmented 의 icon)
                 TalkBubble(말풍선 세 줄) ShowBig(크게 보여주기) TalkRow(대화 기록 줄)
                 ConfirmDialog(지우기 확인) RenameDialog(이름 고치기) ChatFab ToTopFab(맨 위로) OrderBar QtyStepper CropBox InstallHint PixelIcon Segmented ProgressBlocks ItemImage TopBar
   lib/          image api scan(정규화·unionBox·applyDetails) coverLayout(덮개/번호 판정·글자 맞춤) sample(덮개 배경·글자색) icons(키워드 우선) iconStore pixel kind(종류별 문구)
-                order(주문 수량·묶음 줄·주문 언어 기준) orderText(주문 문구 조립, 순수 함수: 원문 언어별 틀, 발음은 `api/_lib/hangulToKana.ts` 를 클라이언트가 직접 import — 의존성 없는 순수 함수라 양쪽에서 쓴다, node 전용 모듈을 넣지 말 것. 검사 `node --experimental-strip-types --test scripts/bench/order_test.ts`) money(통화·환산)
+                order(주문 수량·묶음 줄·주문 언어 기준) orderText(주문 문구 조립, 순수 함수: 원문 언어별 틀, 발음은 `api/_lib/hangulToKana.ts` 를 클라이언트가 직접 import — 의존성 없는 순수 함수라 양쪽에서 쓴다, node 전용 모듈을 넣지 말 것. 검사 `node --experimental-strip-types --test scripts/bench/order_test.ts`) orderHistory(주문한 것: 차수별 기록, localStorage `menulens.ordered.<scanId>`, 기록 지우기 때 같이 지움. 검사 `scripts/bench/order_history_test.ts`) money(통화·환산)
                 upgrade(빈 스캔 기본값·옛 기록 변환: 2026-10-31 필드 중립화 이전 키 name_ja 등을 name/tr 로) history(기록 묶음·제목 규칙) when(날짜·요일·12시간제) storage(저장 큐·이름 고치기·썸네일 채우기·홈 탭·대화 화면 설정) db(IndexedDB) thumb(168px 썸네일) batch(runLimited)
                 groups chat order(묶음 전체 수량 BatchOrder·주문 문구) money(통화별 표기·양방향 환산 formatMoney/formatConverted/splitMoney) crop clipboard drop platform photos savePhoto(묶음 전부 공유) version
                 talk(마디·말풍선 언어·제목·「말해 볼 문장」) talkApi(/api/stt·/api/talk) talkStore(IndexedDB menulens-talk) ndjson(스트림 줄 읽기: chat·talkApi 공용) recorder(녹음·소리 크기·무음 거르기·자동 완료 시간) useVoiceInput(말해서 묻기 훅: 녹음 → /api/stt → onText, AI 도우미·메뉴판 챗 공용, 숨길 때 cancel)
