@@ -8,6 +8,7 @@ import { CardsView } from './CardsView';
 import { ItemSheet } from './ItemSheet';
 import { formatRateLine } from '../lib/money';
 import { batchLines, canOrderScan, clearedBatchOrder, loadBatchOrder, saveBatchOrder, type BatchOrder, withBatchQty } from '../lib/order';
+import { combinedOrder, loadRounds, saveRounds, withoutRound, withRound, type Round } from '../lib/orderHistory';
 import { OrderBar } from '../components/OrderBar';
 import { OrderSheet } from './OrderSheet';
 import { DotGlyph } from '../components/DotGlyph';
@@ -34,6 +35,8 @@ export const ResultScreen = ({ scan, batch, view, onView, showMarks, onShowMarks
   // 주문 수량: 묶음 전체(사진 id → 항목 id → 수량). 1번 사진에서 담은 것과 2번 사진에서 담은 것이 한 주문서가 된다. 저장은 사진별 키 그대로
   const [order, setOrder] = useState<BatchOrder>(() => loadBatchOrder(batch.map((s) => s.id)));
   const [orderOpen, setOrderOpen] = useState(false);
+  // 주문한 것(차수별). 「주문했어요」가 지금 담은 것을 한 차수로 남기고 주문서를 비운다. 저장은 사진별 키(orderHistory.ts)
+  const [rounds, setRounds] = useState<readonly Round[]>(() => loadRounds(batch.map((s) => s.id)));
   // 주문서 바의 실제 높이(px). 말풍선 버튼과 아래 여백이 이 값 위에 앉는다(상수로 가정하면 글꼴 행간 차이로 겹친다)
   const [barHeight, setBarHeight] = useState(0);
   // 안내문 문단 선택: 덮개나 번역문 줄을 누르면 선택, 같은 것을 다시 누르면 해제(원문·번역은 사진 아래 정리 영역에 있어 시트를 띄우지 않는다)
@@ -60,11 +63,17 @@ export const ResultScreen = ({ scan, batch, view, onView, showMarks, onShowMarks
   const jumpTo = (scanId: string, item: MenuItem) => { setChatOpen(false); if (scanId !== scan.id) onSwitch(scanId); setSelected({ scanId, item }); };
   const overlayShown = view === 'overlay' || !isMenu;
   useEffect(() => { saveBatchOrder(order); }, [order]);
+  // 주문한 것은 바뀔 때만 저장한다(묶음은 읽는 중에 항목마다 새 배열이라 의존성에 넣으면 그때마다 다시 쓴다. 새로 붙은 사진은 차수가 없어 쓸 것이 없다)
+  useEffect(() => { saveRounds(batch.map((s) => s.id), rounds); }, [rounds]);
   /** 어느 사진의 어느 항목 수량. 카드·상세 시트는 지금 사진, 주문서 시트는 줄마다 자기 사진 */
   const setQtyOf = (scanId: string, id: string, qty: number) => setOrder((o) => withBatchQty(o, scanId, id, qty));
   const setQty = (id: string, qty: number) => setQtyOf(scan.id, id, qty);
   const currentOrder = order[scan.id] ?? {};
   const lines = batchLines(batch, order);
+  const eaten = combinedOrder(rounds);
+  const historyLines = batchLines(batch, eaten);
+  const markOrdered = () => { const at = Date.now(); setRounds((r) => withRound(r, order, at)); setOrder(clearedBatchOrder); };
+  const addAgain = (scanId: string, itemId: string) => setOrder((o) => withBatchQty(o, scanId, itemId, (o[scanId]?.[itemId] ?? 0) + 1));
   const hasMenu = batch.some((s) => s.kind === 'menu');
   /** 주문 UI 를 보일지(order.ts 의 주문서 기준과 같다: 메뉴판이고 묶음의 첫 메뉴판과 원문 언어가 같을 때) */
   const canOrder = canOrderScan(scan, batch);
@@ -126,12 +135,12 @@ export const ResultScreen = ({ scan, batch, view, onView, showMarks, onShowMarks
       )}
       {overlayShown
         ? <OverlayView key={scan.id} scan={scan} selectedId={selectedItem?.id ?? null} onSelect={select} selectedNote={selectedNote} onNote={toggleNote} rate={rate} showMarks={showMarks} />
-        : <CardsView key={scan.id} scan={scan} rate={rate} mode={mode} onMode={onMode} onSelect={select} order={currentOrder} onQty={canOrder ? setQty : undefined} />}
+        : <CardsView key={scan.id} scan={scan} rate={rate} mode={mode} onMode={onMode} onSelect={select} order={currentOrder} eaten={canOrder ? (eaten[scan.id] ?? {}) : {}} onQty={canOrder ? setQty : undefined} />}
 
       {/* 아래 여백: 주문서 바(실측) + 말풍선 버튼 + 맨 위로 버튼 자리. 마지막 카드의 스테퍼가 버튼에 가려지지 않게 */}
       <div aria-hidden="true" style={{ height: fabBottom(barHeight) + FAB_SIZE + TO_TOP_SPACE + 16 }} />
-      {hasMenu && <OrderBar lines={lines} rate={rate} onOpen={() => setOrderOpen(true)} onHeight={setBarHeight} />}
-      {orderOpen && <OrderSheet lines={lines} rate={rate} photos={batch.length} onQty={setQtyOf} onClear={() => { setOrder(clearedBatchOrder); setOrderOpen(false); }} onClose={() => setOrderOpen(false)} />}
+      {hasMenu && <OrderBar lines={lines} history={historyLines} rate={rate} onOpen={() => setOrderOpen(true)} onHeight={setBarHeight} />}
+      {orderOpen && <OrderSheet lines={lines} rate={rate} batch={batch} rounds={rounds} onQty={setQtyOf} onClear={() => { setOrder(clearedBatchOrder); if (rounds.length === 0) setOrderOpen(false); }} onOrdered={markOrdered} onAddAgain={addAgain} onRemoveRound={(at) => setRounds((r) => withoutRound(r, at))} onClose={() => setOrderOpen(false)} />}
       {/* 맨 위로: 말풍선과 같이 시트·챗이 열리면 숨긴다 */}
       {!orderOpen && !selectedItem && !chatOpen && <ToTopFab barHeight={barHeight} />}
       {!orderOpen && !selectedItem && !chatOpen && <ChatFab title={chatTitle(scan.kind)} buttonRef={fabRef} unread={unread} barHeight={barHeight} onClick={openChat} />}

@@ -2,6 +2,7 @@
 import type { ImageMode, Photo, Rate, Scan, TalkPair } from '../types';
 import { dbClearScans, dbDeleteScan, dbLoadImage, dbLoadScans, dbPatchScan, dbPutScan } from './db';
 import { makeThumb } from './thumb';
+import { ORDERED_PREFIX } from './orderHistory';
 import { DEFAULT_END_MS, END_MS_OPTIONS, type EndMs } from './recorder';
 
 const KEY = {
@@ -103,8 +104,8 @@ export const backfillThumbs = async (scans: readonly Scan[]): Promise<readonly S
   return enqueue(mergedList);
 };
 
-/** 스캔에 딸린 localStorage 키(주문·대화)를 함께 지운다 */
-const removeAttached = (id: string): void => { remove(`menulens.order.${id}`); remove(`ml.chat.${id}`); };
+/** 스캔에 딸린 localStorage 키(주문·주문한 것·대화)를 함께 지운다 */
+const removeAttached = (id: string): void => { remove(`menulens.order.${id}`); remove(`${ORDERED_PREFIX}${id}`); remove(`ml.chat.${id}`); };
 /** 한 건이든 묶음이든 여기로. 여러 건을 지우고 목록은 한 번만 다시 읽는다 */
 export const removeScans = async (ids: readonly string[]): Promise<readonly Scan[]> => {
   ids.forEach(removeAttached);
@@ -116,7 +117,7 @@ export const removeScans = async (ids: readonly string[]): Promise<readonly Scan
 };
 
 export const clearScans = async (): Promise<readonly Scan[]> => {
-  try { Object.keys(localStorage).filter((k) => k.startsWith('menulens.order.') || k.startsWith('ml.chat.')).forEach((k) => remove(k)); } catch { /* 무시 */ }
+  try { Object.keys(localStorage).filter((k) => k.startsWith('menulens.order.') || k.startsWith(ORDERED_PREFIX) || k.startsWith('ml.chat.')).forEach((k) => remove(k)); } catch { /* 무시 */ }
   await dbClearScans().catch(() => { /* 폴백 쪽만이라도 */ });
   remove(KEY.scans);
   return mergedList();

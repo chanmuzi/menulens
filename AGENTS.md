@@ -1,6 +1,6 @@
 # MenuLens — 에이전트 라우터
 
-> **Version**: 1.6.10 · **Updated**: 2026-11-09
+> **Version**: 1.6.11 · **Updated**: 2026-12-26
 > **이 파일이 규약의 단일 진입점(SSoT)이다.** 아래 판정표로 작업 유형을 정하고 그 행의 경로만 로드한다.
 > 전체 grep 은 라우팅으로 못 찾을 때의 최후 수단이다. 위키 루트는 `docs/wiki/index.md`.
 
@@ -46,7 +46,7 @@ Vercel Node.js 함수 8개, Upstage OCR → LLM 2단 파이프라인. LLM 은 `a
 
 ## 검증 절차 (코드 변경 공통)
 
-1. `pnpm build` — tsc `--noEmit` 과 vite 빌드. 실패하면 푸시하지 않는다. 발음·언어 판정·주문 문구 규칙이나 LLM 제공자 표를 건드렸으면 `node --experimental-strip-types --import ./scripts/bench/register-ts.mjs --test scripts/bench/rules_test.ts scripts/bench/talk_test.ts scripts/bench/order_test.ts scripts/bench/bootstrap_test.ts` 도 통과해야 한다.
+1. `pnpm build` — tsc `--noEmit` 과 vite 빌드. 실패하면 푸시하지 않는다. 발음·언어 판정·주문 문구 규칙, 주문한 것 저장(`orderHistory.ts`)이나 LLM 제공자 표를 건드렸으면 `node --experimental-strip-types --import ./scripts/bench/register-ts.mjs --test scripts/bench/rules_test.ts scripts/bench/talk_test.ts scripts/bench/order_test.ts scripts/bench/order_history_test.ts scripts/bench/bootstrap_test.ts` 도 통과해야 한다.
 2. 로컬 서버 `pnpm dev` 는 `api/` 핸들러를 같은 프로세스에서 실행한다(Vercel CLI 불필요). `.env` 가 있어야 한다.
 3. 브라우저 확인은 헤드리스 Chrome(playwright-core, 390×844)으로 흐름을 돌려 캡처를 보고 판단한다 — 절차는 [[architecture]] §검증.
    Safari 실기기 전용 동작(공유 시트, 핀치, 카메라)은 재현 불가 → 사용자 확인을 요청하고 그 사실을 보고에 적는다.

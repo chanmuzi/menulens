@@ -12,14 +12,14 @@ import { useT, tagLabel } from '../i18n';
 /** 전체 · 묶음(g:라벨) · 매운맛 */
 type Filter = '전체' | '매운맛' | `g:${string}`;
 
-type Props = { readonly scan: Scan; readonly rate: Rate | null; readonly mode: ImageMode; readonly onMode: (m: ImageMode) => void; readonly onSelect: (item: MenuItem) => void; readonly order: Order; /** 없으면 주문 기능 없음(묶음의 주문 언어와 다른 사진) */ readonly onQty?: (id: string, qty: number) => void };
+type Props = { readonly scan: Scan; readonly rate: Rate | null; readonly mode: ImageMode; readonly onMode: (m: ImageMode) => void; readonly onSelect: (item: MenuItem) => void; readonly order: Order; /** 주문한 것(차수를 합친 수량). 카드에 「먹음 ×N」 */ readonly eaten: Order; /** 없으면 주문 기능 없음(묶음의 주문 언어와 다른 사진) */ readonly onQty?: (id: string, qty: number) => void };
 
 
 /** 카드에 보여줄 배지는 고르는 데 도움이 되는 것만 최대 2개(사용자 결정 2026-10-21). 음료·튀김·채식 같은 분류성 태그는 상세 시트에만 */
 const BADGE_PRIORITY: readonly Tag[] = ['매움', '날것', '선택 필요', '인기'];
 const cardBadges = (tags: readonly string[]): readonly string[] => BADGE_PRIORITY.filter((t) => tags.includes(t)).slice(0, 2);
 
-export const CardsView = ({ scan, rate, mode, onMode, onSelect, order, onQty }: Props) => {
+export const CardsView = ({ scan, rate, mode, onMode, onSelect, order, eaten, onQty }: Props) => {
   const t = useT();
   const [filter, setFilter] = useState<Filter>('전체');
   /** 묶음 이름 표시: 「그 밖에」와 category 값은 앱 언어로, 서버·모델이 지은 이름은 그대로 */
@@ -70,6 +70,7 @@ export const CardsView = ({ scan, rate, mode, onMode, onSelect, order, onQty }: 
             {cardBadges(it.tags).map((tag) => (
               <span key={tag} className={`chip chip--mini${tag === '매움' ? ' chip--accent' : ''}`}>{tagLabel(t, tag)}</span>
             ))}
+            {(eaten[it.id] ?? 0) > 0 && <span className="chip chip--mini" style={{ background: 'var(--ink)', color: 'var(--paper)', borderColor: 'var(--ink)' }}>{t.order.ateBadge(eaten[it.id]!)}</span>}
           </div>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6, alignSelf: 'stretch' }}>
           <button type="button" onClick={() => onSelect(it)} style={{ display: 'flex', flexDirection: 'column', gap: 4, background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer' }}>
