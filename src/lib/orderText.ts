@@ -12,12 +12,6 @@ export type OrderDict = typeof KoOrder;
 export type TextLine = { readonly item: MenuItem; readonly qty: number; readonly lang: ScanLang };
 /** 직원에게 보여줄 원문(src) · 앱 언어 글자로 읽는 발음(pron, 원문과 앱 언어가 같으면 '') · 번역 언어 뜻(tr) */
 export type OrderText = { readonly src: string; readonly pron: string; readonly tr: string };
-/**
- * 상황별 앞뒤 인사. 추가 주문 때마다 「注文お願いします … 以上です」를 붙이면 어색해서(사용자 결정 2026-10-21) 셋으로 나눈다.
- * first: 첫 주문 · more: 추가 주문 · plain: 항목만(직원이 이미 와 있을 때)
- */
-export type OrderMode = 'first' | 'more' | 'plain';
-
 /** 일본어 개수 세기(ひとつ…とお), 11 이상은 N個 */
 const COUNT_JA = ['', 'ひとつ', 'ふたつ', 'みっつ', 'よっつ', 'いつつ', 'むっつ', 'ななつ', 'やっつ', 'ここのつ', 'とお'];
 const COUNT_JA_PRON = ['', '히토츠', '후타츠', '밋츠', '욧츠', '이츠츠', '뭇츠', '나나츠', '얏츠', '코코노츠', '토오'];
@@ -48,44 +42,29 @@ const stripParen = (s: string): string => s.replace(/\s*[(（][^()（）]*[)）]
 /** 일본어 원문의 발음: 서버 규칙 값(가나 읽기 → 한글). 없으면(가나 아닌 읽기·옛 기록) 번역 이름으로 대신한다 */
 const pronJa = (it: MenuItem): string => it.pron || stripParen(it.tr);
 
-/** 앞 인사 · 목록 끝 부호 · 뒤 인사 */
-type Frame = { readonly head: string; readonly end: string; readonly tail: string };
-const F = (head: string, end: string, tail: string): Frame => ({ head, end, tail });
-/** 일본어 원문: 직원에게 보여줄 일본어와 그 한글 발음(고정 문구라 손으로 적었다) */
-const FRAMES_JA: Readonly<Record<OrderMode, { readonly src: Frame; readonly pron: Frame }>> = {
-  first: { src: F('すみません、注文お願いします。', '。', '以上です。'), pron: F('스미마셍, 츄-몬 오네가이시마스.', '.', '이죠-데스.') },
-  more: { src: F('すみません、追加で注文お願いします。', '。', '以上です。'), pron: F('스미마셍, 츠이카데 츄-몬 오네가이시마스.', '.', '이죠-데스.') },
-  // 항목만: 목록을 「、」로 열어 두고 お願いします 로 잇는다 (「ふたつ。 お願いします。」보다 자연스럽다)
-  plain: { src: F('', '、', 'お願いします。'), pron: F('', ',', '오네가이시마스.') },
-};
-/** 한국어 원문: 직원에게 보여줄 한국어. 가타카나 발음은 규칙(hangulToKana)으로 만든다 */
-const FRAMES_KO: Readonly<Record<OrderMode, Frame>> = {
-  first: F('저기요, 주문할게요.', '.', '이상이요.'),
-  more: F('저기요, 추가 주문할게요.', '.', '이상이요.'),
-  // 항목만: 「김치찌개 하나, 삼겹살 2인분 주세요.」
-  plain: F('', '', '주세요.'),
-};
-const join = (head: string, body: string, tail: string): string => [head, body, tail].filter((t) => t.length > 0).join('\n');
-/** 뜻 줄: 사전의 인사·구분 부호 + 「번역 이름 N개」 */
-const meaning = (o: OrderDict, lines: readonly TextLine[], mode: OrderMode): string => {
-  const f = o.frames[mode];
-  return join(f.head, `${lines.map((l) => `${l.item.tr} ${o.countSuffix(l.qty)}`).join(`${o.frames.sep}\n`)}${mode === 'plain' ? '' : o.frames.end}`, f.tail);
-};
+/**
+ * 주문 문구는 담은 메뉴 목록 + 맺음말 하나만(사용자 결정 2026-12-26). 「すみません、注文お願いします … 以上です」 같은 인사는
+ * 직원에게 보여주기 어색하고 주문하겠다는 말은 직접 하므로 뺐다. 이전의 첫 주문·추가 주문·항목만 세 가지 중 「항목만」과 같은 모양이다.
+ * 일본어 원문은 목록을 「、」로 열어 두고 お願いします 로 잇는다(「ふたつ。 お願いします。」보다 자연스럽다). 한국어 원문은 「… 주세요.」
+ */
+const JA_TAIL = { src: 'お願いします。', pron: '오네가이시마스.' };
+const KO_TAIL = '주세요.';
+/** 뜻 줄: 「번역 이름 N개」를 사전의 구분 부호로 잇고 사전의 맺음말 */
+const meaning = (o: OrderDict, lines: readonly TextLine[]): string =>
+  `${lines.map((l) => `${l.item.tr} ${o.countSuffix(l.qty)}`).join(`${o.frames.sep}\n`)}\n${o.frames.tail}`;
 
 /** 직원에게 보여줄 원문 · 읽을 수 있는 발음 · 뜻. 모든 줄이 같은 방향(lang)이어야 한다(order.ts 의 batchLines 가 보장) */
-export const orderText = (o: OrderDict, lines: readonly TextLine[], mode: OrderMode, lang: ScanLang): OrderText => {
-  const tr = meaning(o, lines, mode);
+export const orderText = (o: OrderDict, lines: readonly TextLine[], lang: ScanLang): OrderText => {
+  const tr = meaning(o, lines);
   if (lang.src === 'ja') {
-    const f = FRAMES_JA[mode];
-    const src = join(f.src.head, `${lines.map((l) => `${l.item.name} ${countJa(l.qty)}`).join('、\n')}${f.src.end}`, f.src.tail);
-    const pron = lang.dst === 'ja' ? '' : join(f.pron.head, `${lines.map((l) => `${pronJa(l.item)} ${countJaPron(l.qty)}`).join(',\n')}${f.pron.end}`, f.pron.tail);
+    const src = `${lines.map((l) => `${l.item.name} ${countJa(l.qty)}`).join('、\n')}、\n${JA_TAIL.src}`;
+    const pron = lang.dst === 'ja' ? '' : `${lines.map((l) => `${pronJa(l.item)} ${countJaPron(l.qty)}`).join(',\n')},\n${JA_TAIL.pron}`;
     return { src, pron, tr };
   }
-  const f = FRAMES_KO[mode];
   const spoken = lines.map((l) => `${spokenKo(l.item.name)} ${countKo(l.item, l.qty)}`);
-  const src = join(f.head, `${spoken.join(',\n')}${f.end}`, f.tail);
+  const src = `${spoken.join(',\n')}\n${KO_TAIL}`;
   // 발음은 보여주는 글 그대로를 규칙으로 옮긴다(괄호·숫자는 그대로 남는다)
-  const pron = lang.dst === 'ko' ? '' : join(hangulToKana(f.head), `${spoken.map(hangulToKana).join(',\n')}${f.end}`, hangulToKana(f.tail));
+  const pron = lang.dst === 'ko' ? '' : `${spoken.map(hangulToKana).join(',\n')}\n${hangulToKana(KO_TAIL)}`;
   return { src, pron, tr };
 };
 
