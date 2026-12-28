@@ -5,6 +5,7 @@ import { ItemImage } from '../components/ItemImage';
 import { Segmented } from '../components/Segmented';
 import { QtyStepper } from '../components/QtyStepper';
 import type { Order } from '../lib/order';
+import type { Together } from '../lib/share';
 
 import { groupItems, groupsPending, REST, type Group } from '../lib/groups';
 import { useT, tagLabel } from '../i18n';
@@ -12,14 +13,14 @@ import { useT, tagLabel } from '../i18n';
 /** 전체 · 묶음(g:라벨) · 매운맛 */
 type Filter = '전체' | '매운맛' | `g:${string}`;
 
-type Props = { readonly scan: Scan; readonly rate: Rate | null; readonly mode: ImageMode; readonly onMode: (m: ImageMode) => void; readonly onSelect: (item: MenuItem) => void; readonly order: Order; /** 주문한 것(차수를 합친 수량). 카드에 「먹음 ×N」 */ readonly eaten: Order; /** 없으면 주문 기능 없음(묶음의 주문 언어와 다른 사진) */ readonly onQty?: (id: string, qty: number) => void };
+type Props = { readonly scan: Scan; readonly rate: Rate | null; readonly mode: ImageMode; readonly onMode: (m: ImageMode) => void; readonly onSelect: (item: MenuItem) => void; readonly order: Order; /** 주문한 것(차수를 합친 수량). 카드에 「먹음 ×N」 */ readonly eaten: Order; /** 없으면 주문 기능 없음(묶음의 주문 언어와 다른 사진) */ readonly onQty?: (id: string, qty: number) => void; /** 같이 보는 중이면 친구가 보는 항목·담은 수량 */ readonly together?: Together };
 
 
 /** 카드에 보여줄 배지는 고르는 데 도움이 되는 것만 최대 2개(사용자 결정 2026-10-21). 음료·튀김·채식 같은 분류성 태그는 상세 시트에만 */
 const BADGE_PRIORITY: readonly Tag[] = ['매움', '날것', '선택 필요', '인기'];
 const cardBadges = (tags: readonly string[]): readonly string[] => BADGE_PRIORITY.filter((t) => tags.includes(t)).slice(0, 2);
 
-export const CardsView = ({ scan, rate, mode, onMode, onSelect, order, eaten, onQty }: Props) => {
+export const CardsView = ({ scan, rate, mode, onMode, onSelect, order, eaten, onQty, together }: Props) => {
   const t = useT();
   const [filter, setFilter] = useState<Filter>('전체');
   /** 묶음 이름 표시: 「그 밖에」와 category 값은 앱 언어로, 서버·모델이 지은 이름은 그대로 */
@@ -63,7 +64,8 @@ export const CardsView = ({ scan, rate, mode, onMode, onSelect, order, eaten, on
           </div>
         ) : null,
         ...g.items.map((it) => (
-        <article key={it.id} className="frame" style={{ display: 'flex', gap: 12, padding: 12, alignItems: 'flex-start' }}>
+        <article key={it.id} className="frame" style={{ position: 'relative', display: 'flex', gap: 12, padding: 12, alignItems: 'flex-start', ...(together?.viewing.has(it.id) ? { outline: '3px solid var(--vermilion)', outlineOffset: 1 } : {}) }}>
+          {together?.viewing.has(it.id) && <span className="dot" style={{ position: 'absolute', left: 8, top: -10, background: 'var(--vermilion)', color: 'var(--paper)', fontSize: 10, lineHeight: 1.4, padding: '0 5px' }}>{t.share.friendViewing}</span>}
           {/* 왼쪽 열: 그림 + 작은 배지(그림 폭 안). 본문 아래 빈 줄 대신 여기서 세로 공간을 쓴다 */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch', width: 76, flexShrink: 0 }}>
             <ItemImage item={it} mode={mode} size={76} />
@@ -88,7 +90,8 @@ export const CardsView = ({ scan, rate, mode, onMode, onSelect, order, eaten, on
           </button>
           {scan.kind === 'menu' && onQty && it.category !== '기타' && (
             // 카드 오른쪽 아래. 태그 줄이 사라져 이 줄이 본문 바로 아래에 붙는다
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginTop: 'auto' }}>
+              {(together?.theirs[it.id] ?? 0) > 0 && <span className="chip chip--mini" style={{ borderColor: 'var(--vermilion)', color: 'var(--vermilion-dark)' }}>{t.share.friendQty(together!.theirs[it.id]!)}</span>}
               <QtyStepper qty={order[it.id] ?? 0} onChange={(q) => onQty(it.id, q)} label={it.tr} size="small" />
             </div>
           )}

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { Rate, Scan } from '../types';
 import { formatConverted, formatMoney, formatPrice } from '../lib/money';
-import { buildOrderText, linesCurrency, linesLang, total, totalCount, type OrderLine } from '../lib/order';
+import { buildOrderText, linesCurrency, linesLang, total, totalCount, type BatchOrder, type OrderLine } from '../lib/order';
 import { QtyStepper } from '../components/QtyStepper';
 import type { Round } from '../lib/orderHistory';
 import { OrderHistory } from './OrderHistory';
@@ -22,9 +22,13 @@ type Props = {
   readonly onAddAgain: (scanId: string, itemId: string) => void;
   readonly onRemoveRound: (at: number) => void;
   readonly onClose: () => void;
+  /** 같이 보는 중: 내가 담은 수량. 줄의 수량(lines)은 친구 것까지 합친 값이고, 스테퍼는 내 몫만 바꾼다(친구 몫은 「친구 ×N」) */
+  readonly mine?: BatchOrder;
+  /** 친구 화면: 비우기·주문했어요가 없다(기록은 보낸 사람의 휴대폰에만 남는다) */
+  readonly guest?: boolean;
 };
 
-export const OrderSheet = ({ lines, rate, batch, rounds, onQty, onClear, onOrdered, onAddAgain, onRemoveRound, onClose }: Props) => {
+export const OrderSheet = ({ lines, rate, batch, rounds, onQty, onClear, onOrdered, onAddAgain, onRemoveRound, onClose, mine, guest = false }: Props) => {
   const photos = batch.length;
   const hasCart = lines.length > 0;
   const t = useT();
@@ -65,24 +69,28 @@ export const OrderSheet = ({ lines, rate, batch, rounds, onQty, onClear, onOrder
         <div aria-hidden="true" style={{ width: 40, height: 4, background: 'var(--paper-dark)', alignSelf: 'center' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <div id="order-title" className="dot" style={{ fontSize: 18 }}>{t.order.title}{hasCart && <span className="muted" style={{ fontSize: 13 }}> · {t.order.countSuffix(totalCount(lines))}</span>}</div>
-          {hasCart && <button type="button" className="btn btn--quiet" onClick={onClear} style={{ minHeight: 32, padding: '0 6px' }}>{t.order.clear}</button>}
+          {hasCart && !guest && <button type="button" className="btn btn--quiet" onClick={onClear} style={{ minHeight: 32, padding: '0 6px' }}>{t.order.clear}</button>}
         </div>
         {!hasCart && <p className="muted small" style={{ margin: 0, padding: 14, border: '2px dashed var(--muted)', textAlign: 'center', lineHeight: 1.6 }}>{t.order.cartEmpty}</p>}
         {hasCart && <>
 
         <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {lines.map(({ scanId, photo, item, qty }) => (
+          {lines.map(({ scanId, photo, item, qty }) => {
+            const my = mine ? (mine[scanId]?.[item.id] ?? 0) : qty;
+            return (
             <li key={`${scanId}/${item.id}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.tr}</div>
                 <div className={`${lang.src === 'ja' ? 'jp ' : ''}muted`} style={{ fontSize: 12, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name} · {formatPrice(item, currency)}</span>
                   {photos > 1 && <span className="dot" style={{ flexShrink: 0, fontSize: 10, padding: '0 4px', lineHeight: '16px', background: 'var(--ink)', color: 'var(--paper)' }}>{t.order.photoN(photo)}</span>}
+                  {qty > my && <span className="dot" style={{ flexShrink: 0, fontSize: 10, padding: '0 4px', lineHeight: '14px', border: '1px solid var(--vermilion)', color: 'var(--vermilion-dark)' }}>{t.share.friendQty(qty - my)}</span>}
                 </div>
               </div>
-              <QtyStepper qty={qty} onChange={(q) => onQty(scanId, item.id, q)} label={item.tr} size="small" />
+              <QtyStepper qty={my} onChange={(q) => onQty(scanId, item.id, q)} label={item.tr} size="small" />
             </li>
-          ))}
+            );
+          })}
         </ul>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '2px dashed var(--ink)', paddingTop: 10 }}>
           <span className="dot" style={{ fontSize: 14 }}>{t.order.total}{hasUnknown ? ` ${t.order.excludeNoPrice}` : ''}</span>
@@ -104,7 +112,7 @@ export const OrderSheet = ({ lines, rate, batch, rounds, onQty, onClear, onOrder
           <button type="button" className="btn btn--primary" onClick={() => setBig(true)} style={{ flex: 1, fontWeight: 600 }}>{t.order.showBig}</button>
         </div>
           {/* 주문을 마쳤으면 지금 담은 것을 「주문한 것」 한 차수로 남기고 비운다(추가 주문을 새로 담을 수 있게) */}
-          <button type="button" className="btn" aria-label={t.order.orderedAria} onClick={onOrdered} style={{ fontWeight: 600 }}>✓ {t.order.ordered}</button>
+          {!guest && <button type="button" className="btn" aria-label={t.order.orderedAria} onClick={onOrdered} style={{ fontWeight: 600 }}>✓ {t.order.ordered}</button>}
         </>}
 
         {rounds.length > 0 && <OrderHistory batch={batch} rounds={rounds} photos={photos} onAddAgain={onAddAgain} onRemoveRound={onRemoveRound} />}

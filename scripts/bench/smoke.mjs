@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 배포 스모크: 함수 8개를 전부 쳐서 표로 보여 준다. 하나라도 실패하면 종료 코드 1.
+ * 배포 스모크: 함수 9개를 전부 쳐서 표로 보여 준다. 하나라도 실패하면 종료 코드 1.
  *   node scripts/bench/smoke.mjs <주소> [--image <사진>] [--code <초대 코드>]
  * 초대 코드는 --code 가 없으면 .env 의 ACCESS_CODES 첫 값(값은 출력하지 않는다). 사진이 없으면 scripts/bench/make_menu_tilted.py 로 합성한다(Pillow 필요).
  * 음성 인식은 macOS `say`·`afconvert` 가 있을 때만 합성 음성으로 친다(없으면 건너뜀으로 표시).
@@ -112,6 +112,36 @@ try {
   const j = await r.json().catch(() => ({}));
   add('icon 생성', r.status === 200 && (Object.keys(j.icons ?? {}).length === 1 || (j.failed ?? []).length === 1), `${r.status} 생성 ${Object.keys(j.icons ?? {}).length} 실패 ${(j.failed ?? []).length} ${ms}ms`);
 } catch (e) { add('icon 생성', false, String(e)); }
+
+// 9. share 같이 보기(LLM 없음): 만들기 → 사진·결과 올리기 → 친구 조회(초대 코드 없이) → 상태 주고받기 → 끝내기 → 끝난 뒤 410. 만든 공유는 실패해도 끝낸다
+{
+  const device = `smoke_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const HD = { ...H, 'x-share-device': device };
+  let id = null;
+  try {
+    const { r, ms } = await timed(async () => {
+      const made = await fetch(`${base}/api/share`, { method: 'POST', headers: HD, body: JSON.stringify({ device, title: '스모크' }) });
+      if (!made.ok) return { step: `만들기 ${made.status} ${(await made.json().catch(() => ({}))).error ?? ''}` };
+      id = (await made.json()).id;
+      const u = `${base}/api/share?id=${id}`;
+      const bytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(2045, 1)]);
+      const up = await fetch(`${u}&img=smoke-scan`, { method: 'PUT', headers: { ...HD, 'content-type': 'image/jpeg' }, body: bytes });
+      const sc = await fetch(`${u}&scan=smoke-scan`, { method: 'PUT', headers: HD, body: JSON.stringify({ id: 'smoke-scan', items: [] }) });
+      if (!up.ok || !sc.ok) return { step: `올리기 ${up.status}/${sc.status}` };
+      const got = await fetch(u); const bundle = await got.json().catch(() => ({}));
+      const img = await fetch(`${u}&img=smoke-scan`); const back = Buffer.from(await img.arrayBuffer());
+      if (got.status !== 200 || bundle.scans?.length !== 1 || !back.equals(bytes)) return { step: `조회 ${got.status} 사진 ${img.status}` };
+      const live = await fetch(`${u}&live=1`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: 'smoke-guest-01', view: null, order: {}, round: 0 }) });
+      if (!live.ok) return { step: `상태 ${live.status}` };
+      const del = await fetch(u, { method: 'DELETE', headers: HD });
+      const after = await fetch(u);
+      if (del.ok) id = null;
+      return { step: del.ok && after.status === 410 ? null : `끝내기 ${del.status} 뒤 ${after.status}` };
+    });
+    add('share 같이 보기', r.step === null, r.step === null ? `만들기·올리기·조회·상태·끝내기 ${ms}ms` : r.step);
+  } catch (e) { add('share 같이 보기', false, String(e)); }
+  if (id) await fetch(`${base}/api/share?id=${id}`, { method: 'DELETE', headers: HD }).catch(() => undefined);
+}
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n스모크 ${base}`);

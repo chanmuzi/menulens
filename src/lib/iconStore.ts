@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { fetchIcons } from './api';
+import { getAccessCode } from './storage';
 import { isGrid } from './pixel';
 
 const KEY = 'menulens.icons.v1';
@@ -42,6 +43,8 @@ const flush = async () => {
 };
 
 export const requestIcon = (nameJa: string, nameKo: string, hint = ''): void => {
+  // 초대 코드가 없는 화면(공유 링크로 연 친구)은 요청하지 않는다: 서버가 401 로 거절하고, 생성은 LLM 호출이라 보낸 사람 쪽에서만 한다
+  if (!getAccessCode()) return;
   if (store[nameJa] || failed.has(nameJa) || pending.has(nameJa)) return;
   pending.set(nameJa, { tr: nameKo, hint });
   if (timer === null) timer = window.setTimeout(() => void flush(), 300);
