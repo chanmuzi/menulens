@@ -1,11 +1,11 @@
 # MenuLens — 에이전트 라우터
 
-> **Version**: 1.6.11 · **Updated**: 2026-12-26
+> **Version**: 1.6.12 · **Updated**: 2026-12-28
 > **이 파일이 규약의 단일 진입점(SSoT)이다.** 아래 판정표로 작업 유형을 정하고 그 행의 경로만 로드한다.
 > 전체 grep 은 라우팅으로 못 찾을 때의 최후 수단이다. 위키 루트는 `docs/wiki/index.md`.
 
 식당 메뉴판·안내문을 찍으면 읽어주는 개인 모바일 웹 앱: 한국인은 일본어 사진을 한국어로, 일본인은 한국어 사진을 일본어로(앱 언어 설정, 원문 언어 자동 판정, 발음은 규칙). Vite + React 프론트,
-Vercel Node.js 함수 8개, Upstage OCR → LLM 2단 파이프라인. LLM 은 `api/_lib/llm.ts` 의 제공자 스위치(`LLM_PROVIDER`: Timely Router·Anthropic·OpenAI·Upstage Solar, 프로덕션은 Timely 의 Claude Sonnet).
+Vercel Node.js 함수 9개, Upstage OCR → LLM 2단 파이프라인. LLM 은 `api/_lib/llm.ts` 의 제공자 스위치(`LLM_PROVIDER`: Timely Router·Anthropic·OpenAI·Upstage Solar, 프로덕션은 Timely 의 Claude Sonnet).
 대화 통역은 Groq Whisper(예비 Gemini) 음성 인식 → 같은 LLM 번역(Timely 일 때 한도 시 Anthropic 직접 키).
 배포 주소·초대 코드·키는 `.env`(미추적)와 Vercel 환경변수에만 있다.
 
@@ -34,7 +34,7 @@ Vercel Node.js 함수 8개, Upstage OCR → LLM 2단 파이프라인. LLM 은 `a
 | 배포·환경변수·Redis(키·용량) | [[deploy-and-env]] | 절대 규칙 2·3 · 진단 키는 [[debug-store]] |
 | 사용자 실기기 케이스 재현 | [[debug-store]] | 절대 규칙 4 |
 | UI·문구·디자인 결정 | [[design-decisions]] (작업 원칙·공통·폐기, 하위 페이지 안내) | 결과 화면이면 [[decisions-result]], 입력·처리·기록이면 [[decisions-input]] · [[backlog]] |
-| 결과 화면(오버레이·카드·주문서·챗·사진 저장) | [[decisions-result]] | [[architecture]] 파일 지도 |
+| 결과 화면(오버레이·카드·주문서·챗·사진 저장·같이 보기) | [[decisions-result]] | [[architecture]] 파일 지도 · 같이 보기는 [[architecture]] §같이 보기, Redis 키는 [[deploy-and-env]] |
 | 안내문 덮개·정리 영역(요약·번역문·원문) | [[overlay-and-photo]] §안내문 덮개 | `src/lib/coverLayout.ts` · [[decisions-result]] |
 | 입력·여러 장·처리 중·기록 목록·이름 고치기 | [[decisions-input]] | [[architecture]] 파일 지도 |
 | 대화 통역(말하기·번역·도우미·대화 기록) | [[decisions-talk]] | [[architecture]] §stt·talk · [[deploy-and-env]] 키·무료 한도 |
@@ -46,11 +46,11 @@ Vercel Node.js 함수 8개, Upstage OCR → LLM 2단 파이프라인. LLM 은 `a
 
 ## 검증 절차 (코드 변경 공통)
 
-1. `pnpm build` — tsc `--noEmit` 과 vite 빌드. 실패하면 푸시하지 않는다. 발음·언어 판정·주문 문구 규칙, 주문한 것 저장(`orderHistory.ts`)이나 LLM 제공자 표를 건드렸으면 `node --experimental-strip-types --import ./scripts/bench/register-ts.mjs --test scripts/bench/rules_test.ts scripts/bench/talk_test.ts scripts/bench/order_test.ts scripts/bench/order_history_test.ts scripts/bench/bootstrap_test.ts` 도 통과해야 한다.
+1. `pnpm build` — tsc `--noEmit` 과 vite 빌드. 실패하면 푸시하지 않는다. 발음·언어 판정·주문 문구 규칙, 주문한 것 저장(`orderHistory.ts`), 같이 보기 규칙(`share.ts`·`api/_lib/shareRules.ts`)이나 LLM 제공자 표를 건드렸으면 `node --experimental-strip-types --import ./scripts/bench/register-ts.mjs --test scripts/bench/rules_test.ts scripts/bench/talk_test.ts scripts/bench/order_test.ts scripts/bench/order_history_test.ts scripts/bench/share_test.ts scripts/bench/bootstrap_test.ts` 도 통과해야 한다.
 2. 로컬 서버 `pnpm dev` 는 `api/` 핸들러를 같은 프로세스에서 실행한다(Vercel CLI 불필요). `.env` 가 있어야 한다.
 3. 브라우저 확인은 헤드리스 Chrome(playwright-core, 390×844)으로 흐름을 돌려 캡처를 보고 판단한다 — 절차는 [[architecture]] §검증.
    Safari 실기기 전용 동작(공유 시트, 핀치, 카메라)은 재현 불가 → 사용자 확인을 요청하고 그 사실을 보고에 적는다.
-4. **배포 후 프로덕션 스모크는 `node scripts/bench/smoke.mjs <주소>` 로 한다**(주소는 `.env` 의 배포 주소, 초대 코드는 `.env` 에서 읽음). 함수 8개를 전부 친다: 앱 셸·`version.json`, auth 틀린 코드 401·초대 코드 200, rate 환율, analyze(합성 메뉴판 항목·설명·묶음·done, OCR 경로여야 함), chat(글자 답), talk(번역 done·via), stt(macOS 합성 음성, 없으면 건너뜀 표시), icon(생성 1 또는 실패 1). 하나라도 ✗ 면 배포 실패로 보고 원인을 고친다. LLM 호출 4회가 들어가므로 배포당 한 번만 돌린다.
+4. **배포 후 프로덕션 스모크는 `node scripts/bench/smoke.mjs <주소>` 로 한다**(주소는 `.env` 의 배포 주소, 초대 코드는 `.env` 에서 읽음). 함수 9개를 전부 친다: 앱 셸·`version.json`, auth 틀린 코드 401·초대 코드 200, rate 환율, analyze(합성 메뉴판 항목·설명·묶음·done, OCR 경로여야 함), chat(글자 답), talk(번역 done·via), stt(macOS 합성 음성, 없으면 건너뜀 표시), icon(생성 1 또는 실패 1), share(같이 보기: 만들기·올리기·친구 조회·상태·끝내기, LLM 없음). 하나라도 ✗ 면 배포 실패로 보고 원인을 고친다. LLM 호출 4회가 들어가므로 배포당 한 번만 돌린다.
    **도메인이 바뀐 배포**(프로젝트 재생성 등)는 스모크가 통과해도 기기의 홈 화면 앱은 옛 주소를 물고 있어 모든 API 가 404 다. 보고에 「홈 화면 앱 재설치 필요」를 적는다(2026-11-01 음성 인식 404 사례).
 5. 측정한 시간은 [[benchmarks]] 에 표로 남긴다. 체감 기준은 「목록 완성」 시점이다.
 
