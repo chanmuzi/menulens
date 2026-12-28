@@ -5,6 +5,8 @@
   --ink: #2A211B;
   --vermilion: #C8402F;
   --vermilion-dark: #8E2B1F;
+  /* 같이 보기에서 「나」 표시(친구는 주홍) */
+  --me: #2A6FB0;
   --muted: #7A6E60;
   --body: #5A5047;
   --wood: #3B2A1E;

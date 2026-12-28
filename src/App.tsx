@@ -27,6 +27,9 @@ import { newTalk, talkLangFor, talkTitle } from './lib/talk';
 import type { HomeTab } from './lib/storage';
 import { dict, getLang, useT } from './i18n';
 import { emptyScan, upgrade } from './lib/upgrade';
+import { shareIdFrom } from './lib/share';
+import { endSharesOf } from './lib/shareApi';
+import { GuestScreen } from './screens/GuestScreen';
 
 type Route = 'gate' | 'home' | 'history' | 'confirm' | 'processing' | 'result' | 'talk';
 /** 결과·대화 화면의 ◀ 가 돌아갈 목록. 홈의 최근 목록에서 열었으면 홈, 전체 보기에서 열었으면 전체 보기 */
@@ -37,7 +40,18 @@ const toKind = (k: string): ScanKind => (k === 'sign' || k === 'other' ? k : 'me
 const toReadVia = (mode: 'ocr' | 'image', reason?: string): ReadVia =>
   mode === 'ocr' ? 'ocr' : reason === 'ocr_error' ? 'image_ocr_error' : reason === 'no_ocr' ? 'image_no_ocr' : 'image_few_words';
 
+/** 주소에 공유 id(#s=…)가 있으면 친구 화면, 없으면 앱. 친구 화면은 초대 코드 없이 열린다 */
 export const App = () => {
+  const [guestId, setGuestId] = useState(() => shareIdFrom(window.location.hash));
+  useEffect(() => {
+    const onHash = () => setGuestId(shareIdFrom(window.location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  return guestId ? <GuestScreen key={guestId} id={guestId} /> : <MainApp />;
+};
+
+const MainApp = () => {
   const t = useT();
   const [route, setRoute] = useState<Route>(() => (getAccessCode() ? 'home' : 'gate'));
   const [scans, setRawScans] = useState<readonly Scan[]>([]);
@@ -381,7 +395,8 @@ export const App = () => {
     });
   };
   /** 묶음이면 그 안의 사진 전부를 지운다 */
-  const remove = (g: ScanGroup) => void removeScans(g.scans.map((s) => s.id)).then(setScans);
+  // 그 기록으로 연 공유가 있으면 함께 끝낸다(서버 사본을 바로 지운다)
+  const remove = (g: ScanGroup) => { const ids = g.scans.map((s) => s.id); endSharesOf(ids); void removeScans(ids).then(setScans); };
   // 목록의 「지우기」는 바로 지우지 않고 확인을 받는다(되돌릴 수 없다)
   const removeDialog = removing && (
     <ConfirmDialog title={t.app.removeScanTitle} confirmLabel={t.common.remove}
@@ -409,7 +424,7 @@ export const App = () => {
   if (screen === 'history') {
     return (
       <>
-        <HistoryScreen scans={scans} installHint={installHint} onBack={leaveHistory} onOpen={(g) => openScan(g, 'history')} onRename={setRenaming} onRemove={setRemoving} onClear={() => void clearScans().then(setScans)}
+        <HistoryScreen scans={scans} installHint={installHint} onBack={leaveHistory} onOpen={(g) => openScan(g, 'history')} onRename={setRenaming} onRemove={setRemoving} onClear={() => { endSharesOf(null); void clearScans().then(setScans); }}
           tab={historyTab} onTab={setHistoryTab} talks={talks} onOpenTalk={(x) => openTalk(x, 'history')} onRenameTalk={setRenamingTalk} onRemoveTalk={setRemovingTalk} />
         {removeDialog}{renameDialog}{talkRemoveDialog}{talkRenameDialog}
       </>
