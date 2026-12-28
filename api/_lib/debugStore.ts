@@ -7,7 +7,8 @@ import { kv } from './kv.js';
 
 const TTL_SECONDS = 60 * 60 * 24 * 7;
 const LIST_KEY = 'menulens:debug:list';
-const MAX_KEEP = 20;
+// 같은 Redis(Free 30MB)를 같이 보기 사본과 나눠 쓴다. 10건이면 사진 포함 최대 6.5MB(2026-12-28 결정, docs/wiki/debug-store.md §용량 결정)
+const MAX_KEEP = 10;
 const MAX_IMAGE_CHARS = 900_000; // base64 기준 ≈ 650KB
 
 export type DebugRecord = {
