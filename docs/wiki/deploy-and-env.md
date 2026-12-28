@@ -35,7 +35,7 @@
 | `GEMINI_API_KEY` | 음성 인식 예비(Gemini 받아쓰기 모델) | 서버 전용. 무료 등급(입력·출력이 Google 제품 개선에 쓰일 수 있음) |
 | `UPSTAGE_API_KEY` | OCR. `LLM_PROVIDER=upstage` 면 Solar 의 키도 겸한다 | 서버 전용 |
 | `ACCESS_CODES` | 초대 코드(쉼표 구분) | 배포 환경에서 비어 있으면 **전체 거부**. 실제 값은 문서에 쓰지 않는다 |
-| `REDIS_URL` | 설명 캐시·진단 저장 | Vercel Storage 에서 Redis 추가 시 자동 등록 |
+| `REDIS_URL` | 설명 캐시·진단 저장·같이 보기 사본 | Vercel Storage 에서 Redis 추가 시 자동 등록 |
 | `DEBUG_STORE` | `1` 이면 최근 스캔 보관 | 운용 기준은 [[debug-store]] |
 | `VERCEL` | 배포 환경 판정(`api/_lib/access.ts`) | Vercel 이 자동 주입, 설정 불필요. 있으면 `ACCESS_CODES` 가 비었을 때 전부 거부 |
 
@@ -72,7 +72,8 @@
 
 - 사용자가 Vercel Storage → Create Database 에서 **Redis Cloud**(Redis Inc.) Free 30MB, Seoul 을 선택. Upstash 가 아니라 REST API 가 없고 `REDIS_URL`(redis://, TCP 13437) 만 생김.
 - Edge 는 TCP 불가 → Node 런타임 전환 + `redis`(node-redis 4) 로 접속(`api/_lib/kv.ts`). 접속 실패·미설정 시 캐시·진단은 조용히 건너뛴다.
-- Free 플랜은 persistence 없음(재시작 시 비워질 수 있음) — 캐시·진단 용도라 허용.
+- Free 플랜은 persistence 없음(재시작 시 비워질 수 있음) — 캐시·진단 용도라 허용. 같이 보기 사본도 정본이 보낸 사람의 브라우저라 허용(비워지면 친구 화면이 「24시간이 지났어요」로 닫히고 다시 공유하면 된다).
+- **2026-12-16 저장소 교체**: Vercel 저장소 목록 기준으로 이날 새 Redis(`menulens-redis`, Free 30MB)가 프로젝트에 연결됐고 프로덕션 `REDIS_URL` 이 바뀌었다(옛 저장소는 프로젝트 연결이 없다). 그 전에 만든 로컬 `.env` 의 `REDIS_URL` 은 호스트 이름이 더는 풀리지 않아(2026-12-28 확인) 로컬 서버는 캐시 없이 돈다. 로컬에서 Redis 가 필요한 검증은 `docker run -p 127.0.0.1:6390:6379 redis:7-alpine` 을 띄우고 `REDIS_URL=redis://127.0.0.1:6390` 으로 덮어 쓴다.
 
 ## Redis 키·용량 (Free 30MB, `maxmemory-policy noeviction`)
 
@@ -81,7 +82,11 @@
 | `menulens:detail:v1:*` | 메뉴 설명 캐시(`api/_lib/cache.ts`). 일→한은 `v1:<이름>`, 그 밖의 방향은 `v1:<src>-<dst>:<이름>`(2026-10-31) | 180일 |
 | `menulens:icon:v1:*` | 생성 아이콘 격자(`api/_lib/iconCache.ts`) | 365일 |
 | `menulens:debug:*` + `menulens:debug:list` | 진단 저장 최대 20건(사진 포함) | 7일, 밀려나면 본문도 삭제([[debug-store]]) |
+| `menulens:share:v1:<id>` + `:scan:<사진>` + `:img:<사진>` + `:ids` + `:imgs` + `:round` + `:live` | 같이 보기 사본(`api/_lib/shareStore.ts`): 공유 정보(만든 뒤 고쳐 쓰지 않음), 결과 JSON(300KB 까지), 사진 JPEG(앱이 200KB 를 목표로 줄임, 서버 상한 220KB), 결과가 올라온 사진 목록, 사진이 올라온 목록(6장 한도), 차수, 참가자 상태 해시 | 24시간(만료 시각 고정), 「공유 끝내기」면 즉시 삭제 |
+| `menulens:share:v1:gone:<id>` | 보낸 사람이 끝낸 표시 | 원래 만료 시각까지 |
+| `menulens:share:v1:index` | 열린 공유 색인(정렬 집합 `기기|id` → 만료 시각). 기기당 3개·전체 20개 한도를 센다 | 만료된 항목은 새 공유를 만들 때 걷는다 |
 
+- **같이 보기 용량**(2026-12-28): 공유 하나는 사진 최대 6장 × 200KB 안팎 + 결과 JSON(보통 수십 KB, 상한 300KB)이라 보통 1MB 안쪽이다. 상한까지 채우면 한 공유가 3MB 를 넘고 20개면 Free 30MB 를 넘으므로 개수 한도만으로는 막지 못한다. 그래서 `used_memory` 가 24MB 를 넘으면 새 공유, 사진, 결과 JSON 을 모두 받지 않는다(`storage_full`, 설명·아이콘 캐시가 멈추지 않게). 2026-12-28 프로덕션 사용량은 2.4MB(설명 679건, 아이콘 13건).
 - **가득 차면 새 쓰기가 조용히 실패한다**(모든 kv 호출이 오류를 삼킴). 2026-10-23 진단 기록 본문이 쌓여 30MB 가 찼고 설명 캐시까지 멈췄던 사례(PR #43). 의심되면 `INFO memory` 의 `used_memory_human` 과 키 접두사별 `MEMORY USAGE` 를 본다(읽기 전용, RESP 는 `scripts/bench/debug_pull.py` 방식).
 
 ## 비용
